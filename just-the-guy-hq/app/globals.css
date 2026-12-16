@@ -192,3 +192,15 @@ body{background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-syste
  .mobileTask .pill{padding:4px 5px;font-size:8px}
  .dashboardCalendarControls{gap:4px}
 }
+
+/* Crew photo feature */
+.hello{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(310px,.95fr);align-items:stretch;gap:22px;min-height:245px;padding:20px}
+.helloCopy{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;padding:14px 10px 14px 18px}
+.helloVisual{position:relative;isolation:isolate;min-height:200px;overflow:hidden;border:1px solid #ffffff35;border-radius:15px;box-shadow:0 10px 28px #071f3538}
+.helloPhotoImage{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:center 43%}
+.helloImageShade{position:absolute;inset:0;background:linear-gradient(90deg,#0d2b49a6 0%,#0d2b4933 62%,#0d2b4966 100%)}
+.helloPhotoCaption{position:absolute;left:16px;bottom:16px;display:grid;gap:4px;color:#fff}
+.helloPhotoCaption span{color:#c5ed9f;font-size:9px;font-weight:850;letter-spacing:1.35px}
+.helloPhotoCaption strong{font-size:14px;letter-spacing:-.1px;text-shadow:0 2px 8px #0006}
+.helloVisual button{position:absolute;right:14px;bottom:13px;min-height:40px;padding:0 13px;border-radius:9px;font-size:12px}
+@media(max-width:760px){.hello{grid-template-columns:1fr;gap:15px;min-height:0;padding:17px}.helloCopy{padding:6px 6px 0}.helloVisual{min-height:158px}.helloPhotoImage{object-position:center 40%}.helloPhotoCaption{left:13px;bottom:12px}.helloVisual button{right:10px;bottom:10px;min-height:36px;padding:0 10px;font-size:11px}}
