@@ -205,7 +205,7 @@ export default function Page(){
   {!configured&&<div className="demoBanner"><strong>DEMO VERSION</strong> — You can add and edit records now. They are stored only in this browser, not secured or backed up. Set up Supabase before entering real customer information.</div>}
   {error&&!modal&&<div className="error">{error}<button onClick={()=>setError('')} aria-label="Dismiss">×</button></div>}{notice&&<div className="success">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss">×</button></div>}
   {view==='dashboard'&&!selected&&<>
-   <section className="hello"><div><span className="eyebrow">YOUR DAILY COMMAND CENTER</span><h2>Good to have everything in one place.</h2><p>Today's schedule, new leads, billing, and the work ahead.</p></div><button onClick={()=>navigate('calendar')}>Open calendar <ChevronRight size={17}/></button></section>
+   <section className="hello"><div><span className="eyebrow">CREW COMMAND CENTER</span><h2>The workday, all in one view.</h2><p>Your schedule, customers, and next steps—ready when you are.</p></div><button onClick={()=>navigate('calendar')}>Open calendar <ChevronRight size={17}/></button></section>
    <section className="stats statsThree"><Stat icon={<CalendarDays/>} label="Today's jobs" value={store.jobs.filter(j=>j.scheduled_date===localToday()).length}/><Stat icon={<FileText/>} label="Pending estimates" value={store.documents.filter(d=>d.kind==='estimate'&&['draft','sent'].includes(d.status)).length}/><Stat icon={<Receipt/>} label="Unpaid invoices" value={store.documents.filter(d=>d.kind==='invoice'&&!['paid','void'].includes(d.status)).length}/></section>
    <section className="hqDashboardGrid dashboardGrid">
     <div className="panel dashboardCalendarPanel">
