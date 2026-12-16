@@ -191,7 +191,7 @@ export default function Page(){
    const result=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(result.error||'Unable to send this document.');
    await refresh(orgId!);
-   return {recipient:result.recipient||''};
+   return {recipient:result.recipient||'',documentStatusSaved:result.documentStatusSaved!==false};
   }finally{setBusy(false)}
  }
  function openSavedDocument(id:string){
