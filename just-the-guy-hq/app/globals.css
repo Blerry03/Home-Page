@@ -99,3 +99,96 @@ body{background:var(--bg)}
  .hqDashboardGrid{gap:13px;margin-top:14px}
  .panelHead{padding:17px}
 }
+
+
+/* Brand-led dashboard and responsive work planner */
+:root{--blue:#087fc4;--green:#54a92b;--navy:#102b48;--text:#1c2937;--muted:#69798a;--bg:#f3f6f8;--border:#e2e9ef}
+body{background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.sidebar{background:linear-gradient(180deg,#102b48 0%,#0c233b 100%)}
+.brandmark{background:linear-gradient(145deg,#1288d0 0 52%,#59ad2c 52%);box-shadow:0 5px 16px #0003}
+.brand strong span{color:#87d450}
+.main{max-width:1640px}
+.hello{background:radial-gradient(circle at 85% 18%,#73c94255,transparent 23%),linear-gradient(112deg,#0c2b4c 0%,#075f9e 58%,#087fc4 100%);border:1px solid #ffffff24;box-shadow:0 15px 35px #0a457329}
+.hello:before{right:8%;top:-245px;width:370px;height:370px;border-color:#ffffff22;box-shadow:0 0 0 22px #ffffff08,0 0 0 50px #ffffff06,0 0 0 82px #ffffff04}
+.hello:after{background:radial-gradient(circle,#6acb3a55 0%,#6acb3a00 72%);width:290px;height:290px;right:-100px;bottom:-190px}
+.hello .eyebrow{border-color:#a9e57866;color:#d1f2b5;background:#ffffff0d}
+.hello h2{max-width:620px}
+.dashboardGrid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.78fr);gap:18px;align-items:start;margin-top:17px}
+.dashboardGrid>.panel{min-width:0;border:1px solid #e0e8ee;border-radius:16px;background:#fff;box-shadow:0 6px 20px #16334d0a}
+.dashboardCalendarPanel{padding-bottom:15px;overflow:hidden}
+.dashboardCalendarHead{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px 16px}
+.dashboardCalendarHead .eyebrow,.quickActionsPanel .eyebrow,.mobileAgenda .eyebrow{color:var(--green);font-size:9px;letter-spacing:1.5px}
+.dashboardCalendarHead h3,.quickActionsPanel h3,.mobileAgenda h3{margin:6px 0 0;font-size:17px;letter-spacing:-.35px}
+.dashboardCalendarHead .muted,.mobileAgenda .muted{margin-top:5px}
+.dashboardCalendarControls{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.dashboardCalendarControls strong{min-width:112px;text-align:center;font-size:13px;color:#27394a}
+.dashboardCalendarControls .iconBtn{width:32px;height:32px;background:#f2f6f8;color:#526779}
+.dashboardCalendarControls .iconBtn:hover{background:#e6f3fb;color:var(--blue)}
+.todayButton{border:1px solid #d5e6ef;background:#f6fbfe;color:#176da5;border-radius:7px;padding:7px 10px;font-size:11px;font-weight:750}
+.todayButton:hover{background:#e9f5fb}
+.dashboardWeekdays,.dashboardMonthGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:0 17px}
+.dashboardWeekdays{padding:6px 0 8px;border-bottom:1px solid #edf1f3}
+.dashboardWeekdays span{text-align:center;color:#8191a0;font-size:10px;font-weight:750;letter-spacing:.4px}
+.dashboardMonthGrid{padding-top:8px}
+.dashboardCalendarDay{position:relative;display:flex;min-width:0;min-height:69px;flex-direction:column;align-items:flex-start;gap:5px;padding:8px;border:1px solid #e9eef2;border-radius:9px;background:#fff;color:#273747;text-align:left;transition:border-color .15s ease,background .15s ease,transform .15s ease}
+.dashboardCalendarDay:not(:disabled):hover{border-color:#83c6e9;background:#f5fbfe;transform:translateY(-1px)}
+.dashboardCalendarDay.calendarDayBlank{border-color:transparent;background:transparent}
+.dashboardCalendarDay.calendarDayToday{border-color:#1689c6;background:#f1f9fd;box-shadow:inset 0 0 0 1px #1689c614}
+.dashboardDayNumber{font-size:12px;font-weight:750}
+.dashboardTodayLabel{position:absolute;right:6px;top:7px;color:#1784bb;font-size:8px;font-weight:800;letter-spacing:.25px}
+.dashboardJobCount{display:inline-flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;background:#edf7e8;color:#498b2d;font-size:9px;font-weight:750;white-space:nowrap}
+.dashboardJobCount svg{color:#58a937}
+.dashboardCalendarFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 20px 0}
+.dashboardCalendarFoot>span{display:flex;align-items:center;gap:7px;color:#718293;font-size:10px}
+.dashboardCalendarFoot>span i{display:block;width:8px;height:8px;border-radius:50%;background:#58a937}
+.dashboardCalendarFoot .textButton{display:inline-flex;align-items:center;gap:4px}
+.quickActionsPanel{align-self:start}
+.quickActionsPanel .panelHead{padding-bottom:15px}
+.quickActionsPanel .quick{padding:15px 20px}
+.quickActionsPanel .quick svg:first-child{color:#137db7;background:#eff7fb}
+.mobileAgenda{display:none}
+.agendaCount{flex-shrink:0;padding:7px 10px;border-radius:999px;background:#edf7e8;color:#46872b;font-size:11px;font-weight:800}
+.mobileTaskList{padding:0 12px 12px}
+.mobileTask{display:flex;align-items:center;gap:11px;width:100%;padding:14px 9px;border:0;border-bottom:1px solid #edf1f3;background:#fff;color:var(--text);text-align:left}
+.mobileTask:last-child{border-bottom:0}
+.mobileTask:hover{background:#f8fbfc}
+.mobileTaskTime{width:54px;flex-shrink:0;padding:7px 4px;border-radius:8px;background:#eef6fb;color:#176d9d;text-align:center;font-size:10px;font-weight:800;letter-spacing:.2px}
+.mobileTaskMain{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}
+.mobileTaskMain strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.mobileTaskMain>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#465b6c;font-size:12px}
+.mobileTaskMain small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#83919d;font-size:10px}
+.mobileTask .pill{padding:5px 7px;font-size:9px}
+.mobileTaskEmpty{display:flex;min-height:190px;flex-direction:column;align-items:center;justify-content:center;padding:22px;text-align:center}
+.mobileEmptyIcon{display:grid;width:42px;height:42px;place-items:center;margin-bottom:10px;border-radius:13px;background:#eef7e9;color:#59a436}
+.mobileTaskEmpty strong{font-size:14px}
+.mobileTaskEmpty p{max-width:230px;margin:6px 0 13px;color:#798896;font-size:12px;line-height:1.5}
+.mobileTaskEmpty .outline{min-height:35px;padding:8px 12px;font-size:11px}
+@media(max-width:980px){
+ .dashboardGrid{grid-template-columns:minmax(0,1.35fr) minmax(245px,.8fr);gap:13px}
+ .dashboardCalendarHead{align-items:flex-start;flex-direction:column}
+ .dashboardCalendarControls{width:100%;justify-content:space-between}
+ .dashboardCalendarDay{min-height:62px;padding:6px}
+}
+@media(max-width:760px){
+ .dashboardGrid{display:flex;flex-direction:column;gap:13px;margin-top:14px}
+ .dashboardCalendarPanel{display:none}
+ .mobileAgenda{display:block;order:-2;width:100%}
+ .quickActionsPanel{order:-1;width:100%}
+ .dashboardGrid>.panel:not(.mobileAgenda):not(.quickActionsPanel){width:100%}
+ .mobileAgenda .panelHead{padding:18px}
+ .mobileTaskList{padding:0 10px 10px}
+ .dashboardCalendarControls strong{min-width:auto}
+ .statsThree{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stats{gap:7px}
+ .stat{min-height:100px;padding:12px 10px;gap:7px}
+ .statIcon{width:32px;height:32px;border-radius:10px}
+ .stat span{font-size:9px;line-height:1.25}
+ .stat strong{font-size:24px}
+ .hello{background:radial-gradient(circle at 88% 18%,#73c94255,transparent 29%),linear-gradient(112deg,#0c2b4c,#087fc4)}
+}
+@media(max-width:390px){
+ .mobileTask{gap:8px;padding-inline:5px}
+ .mobileTaskTime{width:47px;font-size:9px}
+ .mobileTask .pill{padding:4px 5px;font-size:8px}
+ .dashboardCalendarControls{gap:4px}
+}
