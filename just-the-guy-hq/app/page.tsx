@@ -181,7 +181,7 @@ export default function Page(){
    return id;
   }finally{setBusy(false)}
  }
- async function sendNewDocument(documentId:string):Promise<{recipient:string}>{
+ async function sendNewDocument(documentId:string):Promise<{recipient:string;documentStatusSaved:boolean}>{
   if(!supabase)throw new Error('This preview can save a draft, but direct email sending requires a connected HQ workspace.');
   setBusy(true);setError('');
   try{
