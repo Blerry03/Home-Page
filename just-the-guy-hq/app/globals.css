@@ -221,3 +221,13 @@ body{background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-syste
  .topbar{margin-bottom:17px}
  .topActions button{min-height:44px;font-size:12px}
 }
+
+
+/* One-step customer document sending */
+.newDocSendHint{flex-basis:100%;color:#68798a;font-size:12px;text-align:right}
+.newDocSendHint strong{color:#24445e}
+.newDocResult{width:min(100% - 32px,620px);margin:32px auto;padding:30px;border:1px solid #dce8ef;border-radius:16px;background:#fff;box-shadow:0 10px 32px #16334d0c}
+.newDocResult h3{margin:9px 0;font-size:22px;color:#172b3c}
+.newDocResult>p{margin:8px 0;color:#5f7080;line-height:1.55}
+.newDocResult .newDocActions{position:static;margin-top:22px;padding:16px 0 0}
+@media(max-width:650px){.newDocSendHint{text-align:left}.newDocResult{width:100%;margin:10px 0;padding:22px}.newDocResult .newDocActions{flex-direction:column-reverse}.newDocResult .newDocActions button{width:100%}}
