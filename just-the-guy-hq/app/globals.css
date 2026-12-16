@@ -231,3 +231,8 @@ body{background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-syste
 .newDocResult>p{margin:8px 0;color:#5f7080;line-height:1.55}
 .newDocResult .newDocActions{position:static;margin-top:22px;padding:16px 0 0}
 @media(max-width:650px){.newDocSendHint{text-align:left}.newDocResult{width:100%;margin:10px 0;padding:22px}.newDocResult .newDocActions{flex-direction:column-reverse}.newDocResult .newDocActions button{width:100%}}
+
+.jobExtraDetails{border:1px solid #dce5ed;border-radius:10px;background:#f8fafc;padding:12px 14px}
+.jobExtraDetails summary{cursor:pointer;font-size:13px;font-weight:700;color:#35506a}
+.jobExtraDetails[open] summary{margin-bottom:14px}
+.jobExtraDetails[open] label+label{margin-top:12px}
