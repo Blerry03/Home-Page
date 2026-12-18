@@ -1,0 +1,78 @@
+'use client';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {createClient} from '@supabase/supabase-js';
+import {ArrowLeft,MessageCircle,Search,Send,StickyNote,LockKeyhole,RefreshCw,Phone,Archive} from 'lucide-react';
+import {type Client} from '../lib/data';
+import {type CustomerMessage,type MessageComposeMode,MAX_MESSAGE_LENGTH,composeMessageKind,createDemoMessage,demoMessageStorageKey,filterMessageClients,messageBodyError,messageKindLabel,readDemoMessages,visibleCustomerMessages} from '../lib/customer-messaging';
+import styles from './customer-messaging.module.css';
+const db=process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY):null;
+const fields='id,organization_id,client_id,kind,body,actor_id,created_at';
+const dateLabel=(value:string)=>new Date(value).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+export default function CustomerMessaging({organizationId,clients,initialClientId,viewerUserId,onOpenCustomer}:{organizationId:string;clients:Client[];initialClientId?:string;viewerUserId?:string|null;onOpenCustomer?:(id:string)=>void}){
+ const demo=organizationId==='demo';
+ const [search,setSearch]=useState(''),[selected,setSelected]=useState(initialClientId||''),[mobileThread,setMobileThread]=useState(Boolean(initialClientId)),[demoRows,setDemoRows]=useState<CustomerMessage[]>([]);
+ const eligible=useMemo(()=>filterMessageClients(clients,organizationId,''),[clients,organizationId]);
+ useEffect(()=>{if(initialClientId&&eligible.some(c=>c.id===initialClientId)){setSelected(initialClientId);setMobileThread(true)}},[initialClientId,eligible]);
+ useEffect(()=>{if(!eligible.some(c=>c.id===selected)&&eligible.length)setSelected(eligible[0].id);else if(!eligible.length)setSelected('')},[eligible,selected]);
+ useEffect(()=>{if(!demo)return;const update=()=>setDemoRows(readDemoMessages(localStorage.getItem(demoMessageStorageKey)));update();window.addEventListener('storage',update);return()=>window.removeEventListener('storage',update)},[demo]);
+ const visible=filterMessageClients(clients,organizationId,search),active=eligible.find(c=>c.id===selected);
+ const latest=(id:string)=>visibleCustomerMessages(demoRows,organizationId,id).at(-1);
+ const appendDemo=(row:CustomerMessage)=>{const next=[...readDemoMessages(localStorage.getItem(demoMessageStorageKey)),row];localStorage.setItem(demoMessageStorageKey,JSON.stringify(next));setDemoRows(next)};
+ return <section className={styles.root} aria-label="Customer messaging">
+  <div className={styles.title}><div><span className={styles.eyebrow}>TEAM COMMUNICATIONS</span><h2>Messages</h2><p>One shared conversation per customer, plus private notes for your authorized team.</p></div><span className={styles.privacy}><LockKeyhole size={15}/> Internal workspace</span></div>
+  <div className={styles.notice}>{demo?<><strong>DEMO INBOX — no texts are sent.</strong> Use fictional details only. This preview is stored in this browser and is not shared between coworkers or devices.</>:<><strong>Live texting is not connected.</strong> Authorized HQ owners and admins can read records, save internal notes and prepare unsent drafts after the database upgrade. No outbound text is delivered.</>}</div>
+  <div className={styles.shell} data-mobile-thread={mobileThread}>
+   <aside className={styles.threads} aria-label="Customer conversations"><div className={styles.listHead}><strong>Conversations <span>{eligible.length}</span></strong><label className={styles.search}><Search size={17}/><input aria-label="Search customer conversations" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or phone"/></label></div>
+   <div className={styles.threadList}>{visible.length?visible.map(c=>{const last=latest(c.id);return <button type="button" key={c.id} className={styles.thread} aria-pressed={c.id===selected} onClick={()=>{setSelected(c.id);setMobileThread(true)}}><span className={styles.avatar}>{c.name.trim().slice(0,2).toUpperCase()||'JT'}</span><span className={styles.threadText}><strong>{c.name}</strong><small>{last?(last.kind==='internal_note'?'Internal note: ':last.kind==='demo_outbound'?'Test reply: ':'')+last.body:c.phone||'Open conversation'}</small></span>{last&&<small className={styles.threadDate}>{dateLabel(last.created_at)}</small>}</button>}):<p className={styles.emptyList}>{eligible.length?'No matching conversations.':'Add a customer first to start a conversation.'}</p>}</div></aside>
+   {active?<Conversation key={organizationId+'/'+active.id} organizationId={organizationId} customer={active} viewerUserId={viewerUserId} demoRows={visibleCustomerMessages(demoRows,organizationId,active.id)} appendDemo={appendDemo} onBack={()=>setMobileThread(false)} onOpenCustomer={onOpenCustomer?()=>onOpenCustomer(active.id):undefined}/>:<div className={styles.blank}><MessageCircle size={44}/><strong>Choose a customer</strong><p>The customer’s conversation and internal notes will appear here.</p></div>}
+  </div>
+ </section>
+}
+function Conversation({organizationId,customer,viewerUserId,demoRows,appendDemo,onBack,onOpenCustomer}:{organizationId:string;customer:Client;viewerUserId?:string|null;demoRows:CustomerMessage[];appendDemo:(row:CustomerMessage)=>void;onBack:()=>void;onOpenCustomer?:()=>void}){
+ const demo=organizationId==='demo', [rows,setRows]=useState<CustomerMessage[]>([]),[limit,setLimit]=useState(100),[loaded,setLoaded]=useState(demo),[busy,setBusy]=useState(false),[error,setError]=useState(''),[body,setBody]=useState(''),[mode,setMode]=useState<MessageComposeMode>('reply'),[simulated,setSimulated]=useState(false),[simulateBody,setSimulateBody]=useState('');
+ const lock=useRef(false),request=useRef(0),history=useRef<HTMLDivElement>(null),isAlive=useRef(true),lastMessage=useRef(''),displayRows=demo?demoRows:rows;
+ const load=useCallback(async()=>{
+  if(demo)return;
+  const sequence=++request.current;
+  if(!db){if(isAlive.current){setError('Connect the HQ database before using shared conversations.');setLoaded(false)}return}
+  try{
+   const {data,error}=await db.from('customer_messages').select(fields).eq('organization_id',organizationId).eq('client_id',customer.id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(0,limit-1);
+   if(error)throw Error(error.code==='PGRST205'||error.code==='42P01'?'The shared messaging upgrade is not installed in this test database yet.':error.message);
+   if(!isAlive.current||sequence!==request.current)return;
+   setRows(visibleCustomerMessages((data||[]) as CustomerMessage[],organizationId,customer.id));setLoaded(true);setError('');
+  }catch(e){if(isAlive.current&&sequence===request.current){setLoaded(false);setError(e instanceof Error?e.message:'Could not load this conversation.')}}
+ },[demo,organizationId,customer.id,limit]);
+ useEffect(()=>{isAlive.current=true;void load();const timer=demo?null:setInterval(()=>{if(document.visibilityState==='visible'&&!lock.current)void load()},20000);return()=>{isAlive.current=false;request.current++;if(timer)clearInterval(timer)}},[demo,load]);
+ useEffect(()=>{const id=displayRows.at(-1)?.id||'';if(id&&id!==lastMessage.current){lastMessage.current=id;history.current?.scrollTo({top:history.current.scrollHeight,behavior:'auto'})}},[displayRows]);
+ async function submit(){
+  const invalid=messageBodyError(body);if(invalid){setError(invalid);return}if(!loaded||lock.current)return;
+  lock.current=true;setBusy(true);setError('');
+  try{
+   if(demo)appendDemo(createDemoMessage(customer.id,body,mode,crypto.randomUUID(),new Date().toISOString()));
+   else{
+    const {data,error}=await db!.from('customer_messages').insert({organization_id:organizationId,client_id:customer.id,kind:composeMessageKind(mode,false),body:body.trim()}).select(fields).single();
+    if(error||!data)throw Error(error?.message||'Could not confirm the saved record; refresh before retrying.');
+    if(isAlive.current)setRows(prev=>visibleCustomerMessages([...prev.filter(m=>m.id!==data.id),data as CustomerMessage],organizationId,customer.id));
+   }
+   if(isAlive.current)setBody('');
+  }catch(e){if(isAlive.current)setError(e instanceof Error?e.message:'Could not save the record.')}
+  finally{lock.current=false;if(isAlive.current)setBusy(false)}
+ }
+ function simulate(){const invalid=messageBodyError(simulateBody);if(invalid){setError(invalid);return}try{appendDemo(createDemoMessage(customer.id,simulateBody,'simulate',crypto.randomUUID(),new Date().toISOString()));setSimulateBody('');setSimulated(false);setError('')}catch(e){setError(e instanceof Error?e.message:'Could not simulate message.')}}
+ return <div className={styles.conversation} aria-label={'Conversation with '+customer.name}>
+  <header className={styles.chatHead}><button className={styles.back} type="button" aria-label="Back to conversations" onClick={onBack}><ArrowLeft size={21}/></button><div className={styles.avatar}>{customer.name.trim().slice(0,2).toUpperCase()||'JT'}</div><div className={styles.chatTitle}><h3>{customer.name}</h3><span><Phone size={13}/> {customer.phone||'No phone on file'}</span></div>{onOpenCustomer&&<button type="button" className={styles.openCustomer} onClick={onOpenCustomer}>Customer record</button>}<button type="button" className={styles.refresh} onClick={()=>void load()} aria-label="Refresh conversation" title="Refresh conversation"><RefreshCw size={17}/></button></header>
+  <div ref={history} className={styles.history} aria-label="Conversation history">
+   {!demo&&!loaded&&!error&&<p className={styles.emptyList}>Loading shared conversation…</p>}
+   {!demo&&displayRows.length>=limit&&<button type="button" className={styles.earlier} onClick={()=>setLimit(n=>n+100)}>Load earlier messages</button>}
+   {loaded&&!displayRows.length&&<div className={styles.emptyHistory}><MessageCircle size={34}/><strong>No conversation records yet</strong><p>{demo?'Try a test reply or simulated incoming message.':'Start with a private team note or unsent reply draft.'}</p></div>}
+   {displayRows.map(m=>{const internal=m.kind==='internal_note'||m.kind==='outbound_draft';const incoming=m.kind==='inbound'||m.kind==='demo_inbound';return <article key={m.id} className={styles.message} data-incoming={incoming} data-internal={internal} data-kind={m.kind}><div className={styles.messageMeta}>{internal&&<LockKeyhole size={13}/>}<strong>{messageKindLabel(m.kind)}</strong><time dateTime={m.created_at}>{dateLabel(m.created_at)}</time></div><p>{m.body}</p>{!incoming&&m.actor_id&&<span className={styles.actor}>{demo?'Demo team':m.actor_id===viewerUserId?'Saved by you':'Saved by authorized team member'}</span>}</article>})}
+  </div>
+  <div className={styles.composer}>{error&&<p role="alert" className={styles.error}>{error}</p>}
+   <div className={styles.modes}><button type="button" aria-pressed={mode==='reply'} onClick={()=>setMode('reply')}><MessageCircle size={16}/> Customer reply</button><button type="button" aria-pressed={mode==='note'} onClick={()=>setMode('note')}><StickyNote size={16}/> Internal note</button></div>
+   <p className={styles.helper}>{mode==='note'?'Only authorized team members can read this note. It is never sent to the customer.':demo?'Test-only message. No customer receives anything.':'Live SMS is disabled. Saving this draft does not send anything.'}</p>
+   <label className={styles.composerLabel}>{mode==='note'?'Write an internal note':demo?'Write a test reply':'Write an unsent reply draft'}<textarea value={body} onChange={e=>setBody(e.target.value)} rows={3} maxLength={MAX_MESSAGE_LENGTH} placeholder={mode==='note'?'Add context or handoff details for the team…':'Type your message…'} disabled={!loaded||busy}/></label>
+   <div className={styles.composeActions}><small>{body.length}/{MAX_MESSAGE_LENGTH}</small><button type="button" className={styles.send} disabled={!loaded||busy||!body.trim()} onClick={()=>void submit()}>{mode==='note'?<StickyNote size={16}/>:demo?<Send size={16}/>:<Archive size={16}/>} {mode==='note'?'Save team note':demo?'Send test message':'Save unsent draft'}</button></div>
+   {demo&&<><button type="button" className={styles.simulate} onClick={()=>setSimulated(v=>!v)}>{simulated?'Cancel simulated incoming message':'Simulate incoming message'}</button>{simulated&&<div className={styles.simulateBox}><label>Simulated customer message<textarea rows={2} value={simulateBody} maxLength={MAX_MESSAGE_LENGTH} onChange={e=>setSimulateBody(e.target.value)} placeholder="Type a fictional customer reply…"/></label><button type="button" className={styles.send} disabled={!simulateBody.trim()} onClick={simulate}>Add simulated incoming</button></div>}</>}
+  </div>
+ </div>
+}

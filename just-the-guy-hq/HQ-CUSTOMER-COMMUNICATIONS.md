@@ -1,0 +1,14 @@
+# Website inquiries and customer conversations
+## Private preview
+- Open **Inquiries** in the desktop sidebar or **Tools → Website inquiries** on a phone. Use only the sample form and fictional data.
+- Open **Messages** from the sidebar, phone tabs, or a customer's record. Use demo messages to test how staff see the same thread. Internal notes are separate from customer replies.
+- The preview is not the public website. It does not send real SMS, email, or portal messages. Routine calendar updates remain internal.
+## Before enabling inquiry intake
+1. Confirm the specific public forms and access to their editor. On the current business contact page the fields are first name, last name, email, phone and message. Confirm the form title and exact field labels in the editor, and keep the existing owner notification active as a fallback.
+2. In a separate test workspace, apply the staged database updates in order; verify the organization and staff permissions. Use a test-only relay with a server-side secret, never one embedded in the browser. Test delivery, duplicate retries, invalid contact fields and failure handling using fictional contacts.
+3. After approval, connect the public form's webhook or an approved server-side relay. Send one clearly identified test inquiry with permission, confirm exactly one HQ lead and that the existing notification still arrives. Have a rollback plan that removes only the new webhook and leaves the original form working.
+4. New submissions are requests, not booked work. Review existing-contact matches before linking and never treat a contact-form phone number as permission for marketing texts.
+## Before enabling real customer messaging
+1. Decide whether to use the current advertised business number or a dedicated number. Verify messaging eligibility and the carrier's voice-routing and existing-text impact before any switch or number port.
+2. Choose an authorized two-way provider and complete any required US carrier registration and consent/opt-out setup. Restrict the shared inbox to staff with a genuine need for customer communications. Never expose internal notes in customer channels.
+3. Test inbound replies, manual outbound sends, status callbacks, retry/idempotency, opt-outs and cross-workspace access in a provider sandbox. No recurring customer or schedule notices. Turn on real sending only after approval and confirm both directions against a designated test contact.
