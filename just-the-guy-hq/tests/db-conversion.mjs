@@ -8,7 +8,7 @@ await db.exec(`create role authenticated; create role anon; create schema auth; 
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 grant usage on schema auth to authenticated,anon; grant execute on function auth.uid() to authenticated,anon;
 grant usage on schema public to authenticated,anon;`);
-for(const f of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql'])await run(f);
+for(const f of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql','upgrade-job-conversion-v3.sql'])await run(f);
 const ids={owner:'11111111-1111-4111-8111-111111111111',other:'22222222-2222-4222-8222-222222222222',org:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',otherorg:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',client:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',contact:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'};
 await db.query("insert into auth.users values ($1),($2)",[ids.owner,ids.other]);
 await db.query("insert into organizations(id,name,owner_id) values($1,'Demo',$2),($3,'Other',$4)",[ids.org,ids.owner,ids.otherorg,ids.other]);
@@ -30,7 +30,19 @@ assert.equal((await db.query("select count(*)::int n from documents where source
 assert.equal((await db.query("select expiration_date::text as expiration from documents where id=$1",[estimate])).rows[0].expiration,'2027-01-17');
 await assert.rejects(db.query("update documents set source_estimate_id=null where id=$1",[first.id]),/linked estimate cannot be changed/);
 await assert.rejects(db.query("update documents set source_estimate_id=$1 where id=$2",[first.id,estimate]),/source|invoice|Issued/);
+// Approved estimates can produce a single unscheduled work order without notifying a customer.
+const jobEstimate=await draft('Work order conversion');
+await assert.rejects(db.query("select hq_job_from_estimate($1,$2)",[ids.org,jobEstimate]),/Only an approved estimate/);
+await db.query("update documents set status='approved' where id=$1",[jobEstimate]);
+const {rows:[work1]}=await db.query("select hq_job_from_estimate($1,$2) id",[ids.org,jobEstimate]);
+const {rows:[work2]}=await db.query("select hq_job_from_estimate($1,$2) id",[ids.org,jobEstimate]);
+assert.equal(work1.id,work2.id);
+const {rows:[work]}=await db.query("select status,scheduled_date,client_id,source_estimate_id from jobs where id=$1",[work1.id]);
+assert.deepEqual(work,{status:'approved',scheduled_date:null,client_id:ids.client,source_estimate_id:jobEstimate});
+await assert.rejects(db.query("delete from jobs where id=$1",[work1.id]),/close them instead/);
+await assert.rejects(db.query("update jobs set source_estimate_id=null where id=$1",[work1.id]),/must keep the original/);
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids.other]);await assert.rejects(db.query("select hq_invoice_from_estimate($1,$2)",[ids.org,estimate]),/Not authorized/);
 assert.equal((await db.query('select * from documents where organization_id=$1',[ids.org])).rows.length,0);
+await assert.rejects(db.query("select hq_job_from_estimate($1,$2)",[ids.org,jobEstimate]),/Not authorized/);
 console.log('PASS: actual PostgreSQL migrations in PGlite, draft rejection, approved conversion, correct billing contact and total, repeat idempotency, expiration, cross-tenant denial; no live DB used');
 await db.close();

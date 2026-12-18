@@ -36,7 +36,7 @@ export function deletionBlock(store:Store,table:keyof Store,id:string):string|nu
   return 'This customer has connected records. Keep the account so its job and billing history stays intact.';
  if(table==='properties'&&[...store.jobs,...store.documents].some(r=>r.property_id===id))
   return 'This property is linked to work or billing. Keep its address with those records.';
- if(table==='jobs'&&store.documents.some(r=>r.job_id===id))
+ if(table==='jobs'&&(store.jobs.some(j=>j.id===id&&j.source_estimate_id)||store.documents.some(r=>r.job_id===id)))
   return 'This job has a connected estimate or invoice. Keep the job with its billing history.';
  if(table==='contacts'&&store.documents.some(r=>r.recipient_contact_id===id))
   return 'This contact is connected to an estimate or invoice.';
