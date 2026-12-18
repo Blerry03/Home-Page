@@ -6,7 +6,7 @@ import { Client, Contact, Property, Job, Document, Store, emptyStore, demoStore 
 import Operations from './operations';
 import FieldTools from './field-tools';
 import BillingStudio from './billing-studio';
-import NewDocumentEditor, {type NewDocumentDraft} from './new-document-editor';
+import NewDocumentEditor, {type NewDocumentDraft,type DraftItem} from './new-document-editor';
 import EmployeeHours from './employee-hours';
 import GlobalSearch from './global-search';
 import {closedJob,sortedJobs,jobMatches,overlappingJobs,deletionBlock,shiftDate,matchingCustomers} from '../lib/dispatch';
@@ -240,6 +240,19 @@ export default function Page(){
    return id;
   }finally{setBusy(false)}
  }
+ async function demoConvertEstimate(source:Document,lines:Array<{id:string;item_name?:string|null;description:string;quantity:number;unit:string;unit_price:number;tax_rate:number;discount_type?:string;discount_value?:number;catalog_item_id?:string|null;cost_snapshot?:number|null;measurement_snapshot?:Record<string,unknown>|null}>){
+  if(configured||source.kind!=='estimate'||source.status!=='approved')throw new Error('Only an approved demo estimate can be converted.');
+  const existing=store.documents.find(d=>d.source_estimate_id===source.id);
+  if(existing)return existing.id;
+  if(store.documents.some(d=>d.kind==='invoice'&&d.status!=='void'&&!d.source_estimate_id&&d.client_id===source.client_id&&d.property_id===source.property_id&&d.job_id===source.job_id&&d.title===source.title&&d.amount===source.amount))throw new Error('A matching invoice already exists. Review it before preparing another invoice.');
+  if(!lines.length)throw new Error('The estimate has no saved line items.');
+  const contacts=store.contacts.filter(c=>c.client_id===source.client_id&&c.email);
+  const contact=contacts.find(c=>c.role==='billing')||contacts.find(c=>c.role==='primary')||contacts[0];
+  const items:DraftItem[]=lines.map(i=>({...i,item_name:i.item_name||i.description,discount_type:i.discount_type==='percent'?'percent':'amount',discount_value:i.discount_value||0}));
+  const id=await saveNewDocument({kind:'invoice',number:'',status:'draft',client_id:source.client_id,property_id:source.property_id,job_id:source.job_id,recipient_contact_id:contact?.id||source.recipient_contact_id,recipient_email:contact?.email||source.recipient_email,title:source.title,amount:source.amount,issue_date:localToday(),due_date:null,purchase_order:source.purchase_order||null,contract_terms:source.contract_terms||'',notes:source.notes||'',items});
+  setStore(prev=>({...prev,documents:prev.documents.map(d=>d.id===id?{...d,source_estimate_id:source.id}:d)}));
+  return id;
+ }
  async function sendNewDocument(documentId:string):Promise<{recipient:string;documentStatusSaved:boolean}>{
   if(!supabase)throw new Error('This preview can save a draft, but direct email sending requires a connected HQ workspace.');
   setBusy(true);setError('');
@@ -337,7 +350,7 @@ export default function Page(){
   {(view==='estimates'||view==='invoices')&&<section className="documentsWorkspace">
     {creatingDocument ? <NewDocumentEditor key={creatingDocument.kind+'-'+creatingDocument.clientId+'-'+creatingDocument.propertyId+'-'+creatingDocument.jobId} organizationId={orgId!} kind={creatingDocument.kind} clients={store.clients} contacts={store.contacts} properties={store.properties} jobs={store.jobs} draftScope={`${orgId}:${userId??'demo'}`} initialClientId={creatingDocument.clientId} initialPropertyId={creatingDocument.propertyId} initialJobId={creatingDocument.jobId} saving={busy} onCancel={()=>setCreatingDocument(null)} onSave={saveNewDocument} onSend={sendNewDocument} emailAvailable={configured&&googleConnected} workspaceConnected={configured} onSaved={openSavedDocument}/> : documentInEditor&&store.documents.find(d=>d.id===documentInEditor&&d.kind===(view==='estimates'?'estimate':'invoice')) ? <>
       <div className="documentWorkspaceHeader"><button className="back" onClick={()=>{setDocumentInEditor(null);if(configured&&orgId)void refresh(orgId)}}><ArrowLeft size={17}/> All {view}</button>{store.documents.find(d=>d.id===documentInEditor)?.status==='draft'&&<button className="outline" onClick={()=>openForm('document',store.documents.find(d=>d.id===documentInEditor))}><Pencil size={16}/> Edit recipient / document record</button>}</div>
-      <BillingStudio key={documentInEditor} organizationId={orgId!} documents={store.documents} clients={store.clients} properties={store.properties} selectedDocumentId={documentInEditor} hideSelector onUpdated={async(id,patch)=>{if(configured&&orgId)await refresh(orgId);else setStore(prev=>({...prev,documents:prev.documents.map(d=>d.id===id?{...d,...patch}:d)}))}} onConverted={(id)=>{setView('invoices');setDocumentInEditor(id);if(orgId)void refresh(orgId)}}/>
+      <BillingStudio key={documentInEditor} organizationId={orgId!} documents={store.documents} clients={store.clients} properties={store.properties} selectedDocumentId={documentInEditor} hideSelector onDemoConvert={demoConvertEstimate} onUpdated={async(id,patch)=>{if(configured&&orgId)await refresh(orgId);else setStore(prev=>({...prev,documents:prev.documents.map(d=>d.id===id?{...d,...patch}:d)}))}} onConverted={(id)=>{setView('invoices');setDocumentInEditor(id);if(orgId)void refresh(orgId)}}/>
     </> : <BillingDocumentList kind={view==='estimates'?'estimate':'invoice'} store={store} create={()=>newDocument(view==='estimates'?'estimate':'invoice')} open={editDocumentInPlace} del={(id)=>remove('documents',id)}/>}
   </section>}
   {view==='jobs'&&<section className="panel"><div className="panelHead"><h3>All jobs</h3><button className="primary" onClick={()=>newJobOnDate(localToday())}><Plus size={16}/> Schedule work</button></div><div className="hqJobFilters"><label>Find work<input type="search" placeholder="Customer, job or address" value={jobQuery} onChange={e=>setJobQuery(e.target.value)}/></label><label>Show<select value={jobFilter} onChange={e=>setJobFilter(e.target.value)}><option value="open">Open jobs</option><option value="all">All jobs</option><option value="done">Completed / closed</option>{statuses.filter(s=>!['complete','invoiced','closed'].includes(s)).map(s=><option key={s} value={s}>{pretty(s)}</option>)}</select></label><span className="muted">{filteredJobs.length} of {store.jobs.length} jobs</span></div>{filteredJobs.map(j=><JobRow key={j.id} job={j} store={store} edit={()=>openForm('job',j)} measure={()=>{setMeasurementJob(j.id);navigate('measurements')}} del={()=>remove('jobs',j.id)}/>)}{!filteredJobs.length&&<Empty text={store.jobs.length?'No jobs match these filters.':'Start by adding a customer, then create a job.'}/>}</section>}

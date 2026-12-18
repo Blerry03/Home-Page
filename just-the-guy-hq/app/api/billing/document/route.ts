@@ -1,5 +1,7 @@
 import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
 import {billingLineTotals} from '../../../../lib/billing-money';
 import {admin,verifyDocumentShareToken} from '../../../../lib/google-server';
 
@@ -57,10 +59,19 @@ async function makePdf(data:NonNullable<Awaited<ReturnType<typeof readDocument>>
    y-=size+5;
   }
  }
+ // The official company mark is a bundled, approved asset; never fetch customer images.
+ page.drawRectangle({x:50,y:755,width:512,height:4,color:rgb(0.20,0.55,0.16)});
+ try{
+  const logo=await out.embedPng(await readFile(path.join(process.cwd(),'public','jtg-email-logo.png')));
+  const mark=logo.scaleToFit(154,81);page.drawImage(logo,{x:50,y:y-mark.height,width:mark.width,height:mark.height});
+  y-=mark.height+12;
+ }catch{/* A missing asset must not prevent the customer from reading the document. */}
  text('Just The Guy Gutters & Exteriors',19,true);
+ text('517-885-8953',10);
  text(label+' '+doc.number,16,true);
  if(doc.issue_date)text('Issued '+doc.issue_date);
- if(doc.due_date)text((doc.kind==='invoice'?'Due ':'Expires ')+doc.due_date);
+ const deadline=doc.kind==='invoice'?doc.due_date:doc.expiration_date||doc.due_date;
+ if(deadline)text((doc.kind==='invoice'?'Due ':'Expires ')+deadline);
  y-=12;
  text(client?.name,12,true);
  if(property)text([property.address_line1,property.city,property.state,property.postal_code].filter(Boolean).join(', '));

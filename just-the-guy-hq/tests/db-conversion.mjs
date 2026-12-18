@@ -1,0 +1,36 @@
+import {PGlite} from '@electric-sql/pglite';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const db=new PGlite();
+const root=new URL('../supabase/',import.meta.url);
+const run=async name=>{try{await db.exec(fs.readFileSync(new URL(name,root),'utf8').replace('create extension if not exists pgcrypto;',''));console.log('migration passed:',name)}catch(e){throw Error(name+': '+e.message)}};
+await db.exec(`create role authenticated; create role anon; create schema auth; create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+grant usage on schema auth to authenticated,anon; grant execute on function auth.uid() to authenticated,anon;
+grant usage on schema public to authenticated,anon;`);
+for(const f of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql'])await run(f);
+const ids={owner:'11111111-1111-4111-8111-111111111111',other:'22222222-2222-4222-8222-222222222222',org:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',otherorg:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',client:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',contact:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'};
+await db.query("insert into auth.users values ($1),($2)",[ids.owner,ids.other]);
+await db.query("insert into organizations(id,name,owner_id) values($1,'Demo',$2),($3,'Other',$4)",[ids.org,ids.owner,ids.otherorg,ids.other]);
+await db.query("insert into clients(id,organization_id,name) values ($1,$2,'Test customer')",[ids.client,ids.org]);
+await db.query("insert into contacts(id,organization_id,client_id,name,email,role) values ($1,$2,$3,'Billing','billing@example.com','billing')",[ids.contact,ids.org,ids.client]);
+await db.exec('set role authenticated');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids.owner]);
+async function draft(title){
+ const result=await db.query("select hq_create_billing_draft($1,$2::jsonb,$3::jsonb) id",[ids.org,JSON.stringify({kind:'estimate',client_id:ids.client,recipient_email:'approvals@example.com',title,issue_date:'2026-12-17',due_date:'2027-01-17'}),JSON.stringify([{item_name:'Gutter install',description:'5-inch',quantity:50,unit:'ft',unit_price:12,tax_rate:0,discount_type:'amount',discount_value:0}])]);return result.rows[0].id;
+}
+const estimate=await draft('Conversion test');
+await assert.rejects(db.query("select hq_invoice_from_estimate($1,$2)",[ids.org,estimate]),/Only an approved estimate/);
+await db.query("update documents set status='approved' where id=$1",[estimate]);
+const {rows:[first]}=await db.query("select hq_invoice_from_estimate($1,$2) id",[ids.org,estimate]);
+const {rows:[second]}=await db.query("select hq_invoice_from_estimate($1,$2) id",[ids.org,estimate]);assert.equal(first.id,second.id);
+const {rows:[invoice]}=await db.query("select kind,status,amount,source_estimate_id,recipient_email from documents where id=$1",[first.id]);assert.deepEqual(invoice,{kind:'invoice',status:'draft',amount:'600.00',source_estimate_id:estimate,recipient_email:'billing@example.com'});
+assert.equal((await db.query("select quantity,unit_price from document_items where document_id=$1",[first.id])).rows.length,1);
+assert.equal((await db.query("select count(*)::int n from documents where source_estimate_id=$1",[estimate])).rows[0].n,1);
+assert.equal((await db.query("select expiration_date::text as expiration from documents where id=$1",[estimate])).rows[0].expiration,'2027-01-17');
+await assert.rejects(db.query("update documents set source_estimate_id=null where id=$1",[first.id]),/linked estimate cannot be changed/);
+await assert.rejects(db.query("update documents set source_estimate_id=$1 where id=$2",[first.id,estimate]),/source|invoice|Issued/);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids.other]);await assert.rejects(db.query("select hq_invoice_from_estimate($1,$2)",[ids.org,estimate]),/Not authorized/);
+assert.equal((await db.query('select * from documents where organization_id=$1',[ids.org])).rows.length,0);
+console.log('PASS: actual PostgreSQL migrations in PGlite, draft rejection, approved conversion, correct billing contact and total, repeat idempotency, expiration, cross-tenant denial; no live DB used');
+await db.close();
