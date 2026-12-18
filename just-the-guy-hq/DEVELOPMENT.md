@@ -30,3 +30,16 @@ Implemented on `hq-upgrades-test` against the isolated Just The Guy HQ Test proj
 - Drafts with an empty document number receive a number at save time. The demo flow uses the same readable format.
 
 Verification: `npm run build` passes. Rollback-only test-database checks confirmed automatic estimate numbering, a $1,624.50 two-line subtotal/discount/tax calculation, live draft total recalculation, and rejection of issued-document edits; no dummy rows were retained. The service and measurement loaders still depend on the target database migration. Direct email delivery, customer approval portal/signatures, Square payment collection, job conversion, reminder automation, and full billing settings screens remain unimplemented. No customer emails or real payments are sent or collected by this pass.
+
+## Dispatch and reliability pass (2026-12-17)
+
+Isolated branch based on the latest dashboard aesthetic work, not production.
+- Universal search covers customer/contact details, property address, jobs and billing document numbers.
+- Open-job filters, timed appointment sorting and advisory conflict warnings; overlaps are not automatically blocked because multiple crews may work at once.
+- Mobile dashboard puts the actual daily field list first, with start/complete controls; completed status is persisted in demo and uses a conditional scoped update in connected mode.
+- Frontend prevents deletion of linked CRM/billing records. Database-level enforcement of all CRM relationships and recoverable archival is still a later task.
+- Paginated organization-scoped reads, stale refresh protection, explicit record mutation scoping, and verification of actual deletion results.
+- Billing compose validates dates and measurement sizes, locks concurrent submissions within the editor, clears local drafts after durable save, and asks the operator to verify the recipient before sending or retrying. These safeguards do not yet provide a server-side email delivery ledger or guarantee idempotent sends.
+- Pinned resolved dependencies in the lockfile and added dispatch regression tests.
+
+Test in demo mode only. No Supabase migration, production write, external email/calendar operation, or payment was performed. The authenticated test workspace, real Gmail delivery, Calendar integration, payment processing and full business workflow remain to be verified separately.

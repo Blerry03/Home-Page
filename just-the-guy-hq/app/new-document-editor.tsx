@@ -1,6 +1,6 @@
 'use client';
 import { billingLineTotals } from '../lib/billing-money';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {ChevronDown,ChevronRight,Plus,X,Trash2} from 'lucide-react';
 import {createClient} from '@supabase/supabase-js';
 import type {Client,Contact,Property,Job} from '../lib/data';
@@ -36,6 +36,7 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
  const [number,setNumber]=useState('');
  const [title,setTitle]=useState('');const [issued,setIssued]=useState(today());const [due,setDue]=useState('');const [po,setPo]=useState('');const [terms,setTerms]=useState('');const [notes,setNotes]=useState('');
  const [items,setItems]=useState<DraftItem[]>([]);const [itemOpen,setItemOpen]=useState(false);const [itemDraft,setItemDraft]=useState<DraftItem>(blank());const [editingId,setEditingId]=useState<string|null>(null);
+ const submitting=useRef(false);
  const [sections,setSections]=useState(['customer','details','items']);const [error,setError]=useState('');const [savedDocumentId,setSavedDocumentId]=useState<string|null>(null);const [sentRecipient,setSentRecipient]=useState('');const [sentStatusSaved,setSentStatusSaved]=useState(true);
  const [catalog,setCatalog]=useState<CatalogPreset[]>([]);const [measurementRuns,setMeasurementRuns]=useState<MeasurementRun[]>([]);const [catalogError,setCatalogError]=useState('');
  useEffect(()=>{let active=true;(async()=>{if(billingDb&&organizationId!=='demo'){const {data,error}=await billingDb.from('billing_catalog').select('id,name,description,category,unit,unit_price,tax_rate,material_cost,labor_cost,active').eq('organization_id',organizationId).eq('active',true).order('category').order('name');if(active){if(error)setCatalogError('Saved services could not be loaded.');else setCatalog((data||[]) as CatalogPreset[]);}}else{try{const rows=JSON.parse(localStorage.getItem(`jtg-catalog-v08-${organizationId}`)||'[]');if(active)setCatalog(rows.filter((r:CatalogPreset)=>r.active!==false));}catch{}}})();return()=>{active=false}},[organizationId]);
@@ -68,12 +69,12 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
   setDraftReady(true);
  },[draftKey]);
  useEffect(()=>{
-  if(!draftReady)return;
+  if(!draftReady||savedDocumentId)return;
   try{
    localStorage.setItem(draftKey,JSON.stringify({clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items}));
    setAutosaved(true);
   }catch{setAutosaved(false);}
- },[draftReady,draftKey,clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items]);
+ },[draftReady,draftKey,savedDocumentId,clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items]);
  const customerMatches=customerQuery.trim()?clients.filter(c=>c.name.toLowerCase().includes(customerQuery.trim().toLowerCase())).slice(0,8):[];
  const propertyMatches=properties.filter(p=>p.client_id===clientId&&
   `${p.label} ${p.address_line1} ${p.city} ${p.postal_code}`.toLowerCase().includes(propertyQuery.trim().toLowerCase())).slice(0,8);
@@ -86,7 +87,7 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
  }
  function editItem(i?:DraftItem){setItemDraft(i?{...i}:blank());setEditingId(i?.id||null);setError('');setItemOpen(true);}
  function applyPreset(id:string){const preset=catalog.find(c=>c.id===id);if(preset)setItemDraft(p=>({...p,item_name:preset.name,description:preset.description||'',unit:preset.unit,unit_price:Number(preset.unit_price),tax_rate:Number(preset.tax_rate||0),catalog_item_id:preset.id,cost_snapshot:(Number(preset.material_cost||0)+Number(preset.labor_cost||0))||null}));}
- function addMeasuredRun(presetId:string){const preset=catalog.find(c=>c.id===presetId);if(!preset||!measurementRuns.length)return;const size=preset.name.match(/5|6/);const runs=size?measurementRuns.filter(r=>r.gutter_size.includes(size[0])):measurementRuns;const selected=runs.length?runs:measurementRuns;const inches=selected.reduce((sum,r)=>sum+Number(r.length_inches),0);const quantity=Math.round(inches/12*100)/100;setItemDraft(p=>({...p,item_name:preset.name,description:preset.description||selected.map(r=>`${r.location}: ${(Number(r.length_inches)/12).toFixed(2)} ft · ${r.gutter_size} · ${r.gutter_color}`).join('; '),unit:preset.unit||'ft',quantity,unit_price:Number(preset.unit_price),tax_rate:Number(preset.tax_rate||0),catalog_item_id:preset.id,cost_snapshot:(Number(preset.material_cost||0)+Number(preset.labor_cost||0))||null,measurement_snapshot:{job_id:jobId,runs:selected.map(r=>({id:r.id,location:r.location,length_inches:r.length_inches,gutter_size:r.gutter_size,gutter_color:r.gutter_color,endcaps:r.endcaps}))}}));}
+ function addMeasuredRun(presetId:string){const preset=catalog.find(c=>c.id===presetId);if(!preset||!measurementRuns.length)return;const size=preset.name.match(/5|6/);const runs=size?measurementRuns.filter(r=>r.gutter_size.includes(size[0])):measurementRuns;if(!runs.length){setError('No measured runs match this gutter size. Select the correct service.');return;}const selected=runs;setError('');const inches=selected.reduce((sum,r)=>sum+Number(r.length_inches),0);const quantity=Math.round(inches/12*100)/100;setItemDraft(p=>({...p,item_name:preset.name,description:preset.description||selected.map(r=>`${r.location}: ${(Number(r.length_inches)/12).toFixed(2)} ft · ${r.gutter_size} · ${r.gutter_color}`).join('; '),unit:preset.unit||'ft',quantity,unit_price:Number(preset.unit_price),tax_rate:Number(preset.tax_rate||0),catalog_item_id:preset.id,cost_snapshot:(Number(preset.material_cost||0)+Number(preset.labor_cost||0))||null,measurement_snapshot:{job_id:jobId,runs:selected.map(r=>({id:r.id,location:r.location,length_inches:r.length_inches,gutter_size:r.gutter_size,gutter_color:r.gutter_color,endcaps:r.endcaps}))}}));}
  function addItem(e:React.FormEvent){e.preventDefault();const i=itemDraft;const x=[i.quantity,i.unit_price,i.tax_rate,i.discount_value];if(!i.item_name.trim()||x.some(n=>!Number.isFinite(n))||i.quantity<=0||i.unit_price<0||i.tax_rate<0||i.tax_rate>100||i.discount_value<0||(i.discount_type==='percent'&&i.discount_value>100)||(i.discount_type==='amount'&&i.discount_value>i.quantity*i.unit_price)){setError('Check item name, quantity, price, tax, and discount.');return;}setItems(p=>editingId?p.map(v=>v.id===editingId?i:v):[...p,i]);setItemOpen(false);setError('');}
  const updateItem=(key:keyof DraftItem,value:string)=>setItemDraft(p=>({...p,[key]:['quantity','unit_price','tax_rate','discount_value'].includes(key)?Number(value):value}));
  function buildDraft():NewDocumentDraft|null{
@@ -95,34 +96,40 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
   if(!clientId&&clients.some(c=>c.name.trim().toLowerCase()===customerQuery.trim().toLowerCase())){setError('Select the matching customer before saving.');return null;}
   if(newProperty&&(!propertyQuery.trim()||!city.trim())){setError('Enter the street address and city.');return null;}
   if(!items.length){setError('Add at least one line item before saving.');return null;}
+  if(due&&due<issued){setError('The due or expiration date cannot be before the issue date.');return null;}
   if(!email.trim()||!/^\S+@\S+\.\S+$/.test(email.trim())){setError('Enter a valid recipient email.');return null;}
   return {client_id:clientId,...(newCustomer?{new_customer_name:customerQuery.trim(),new_customer_phone:phone.trim()}:{}),...(newProperty?{new_property_street:propertyQuery.trim(),new_property_city:city.trim(),new_property_zip:zip.trim()}:{}),property_id:propertyId||null,job_id:jobId||null,kind,number:number.trim(),title:title.trim()||items[0].item_name,amount:Math.round(totals.total*100)/100,status:'draft',recipient_contact_id:recipientContact||null,recipient_email:email.trim(),issue_date:issued,due_date:due||null,purchase_order:po.trim()||null,contract_terms:terms,notes,items};
  }
  function clearLocalDraft(){try{localStorage.removeItem(draftKey);}catch{/* The server has the saved copy. */}}
  async function save(e:React.FormEvent){
   e.preventDefault();
-  if(savedDocumentId)return;
+  if(savedDocumentId||submitting.current)return;
   const draft=buildDraft();if(!draft)return;
+  submitting.current=true;
   try{const id=await onSave(draft);clearLocalDraft();onSaved(id);}
-  catch(e){setError(e instanceof Error?e.message:'Unable to save draft');}
+  catch(e){setError(e instanceof Error?e.message:'Unable to save draft');}finally{submitting.current=false;}
  }
  async function sendDraft(){
-  if(savedDocumentId||saving||sentRecipient)return;
+  if(savedDocumentId||saving||sentRecipient||submitting.current)return;
   const draft=buildDraft();if(!draft)return;
+  if(!window.confirm('Send this '+kind+' to '+draft.recipient_email+' for '+money(draft.amount)+'?'))return;
+  submitting.current=true;
   try{
    const id=await onSave(draft);
    setSavedDocumentId(id);
+   clearLocalDraft(); // A real draft now exists; never recreate it from the local cache.
    const result=await onSend(id);
    setSentRecipient(result.recipient);
    setSentStatusSaved(result.documentStatusSaved!==false);
    clearLocalDraft();
-  }catch(e){setError(e instanceof Error?e.message:'Unable to send this document.');}
+  }catch(e){setError(e instanceof Error?e.message:'Unable to send this document.');}finally{submitting.current=false;}
  }
  async function retrySend(){
-  if(!savedDocumentId||saving||sentRecipient)return;
-  setError('');
+  if(!savedDocumentId||saving||sentRecipient||submitting.current)return;
+  if(!window.confirm('Before trying again, check Sent mail to make sure the first email did not go out. Send to '+email+' now?'))return;
+  submitting.current=true;setError('');
   try{const result=await onSend(savedDocumentId);setSentRecipient(result.recipient);setSentStatusSaved(result.documentStatusSaved!==false);clearLocalDraft();}
-  catch(e){setError(e instanceof Error?e.message:'Unable to send this document.');}
+  catch(e){setError(e instanceof Error?e.message:'Unable to send this document.');}finally{submitting.current=false;}
  }
  const label=kind==='estimate'?'Estimate':'Invoice';
  const customer=clients.find(client=>client.id===clientId);

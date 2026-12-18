@@ -69,10 +69,13 @@ export default function BillingStudio({organizationId,documents,clients,properti
   }catch(e){setError(e instanceof Error?e.message:'Unable to download PDF.');}
   finally{setBusy(false);}
  }
+ const sendLock=useRef(false);
  async function sendDocument(){
+  if(sendLock.current||busy)return;
   if(!db||!current)return setError('Direct sending is available after signing in to HQ.');
   if(!current.recipient_email?.trim())return setError('Add a recipient email to this document before sending.');
-  setError('');setMessage('');setBusy(true);
+  if(!window.confirm('Email '+current.number+' to '+current.recipient_email+'? Check Sent mail before resending an uncertain delivery.'))return;
+  sendLock.current=true;setError('');setMessage('');setBusy(true);
   try{
    const {data:{session},error:sessionError}=await db.auth.getSession();
    if(sessionError||!session)throw new Error('Sign in again before sending this document.');
@@ -82,7 +85,7 @@ export default function BillingStudio({organizationId,documents,clients,properti
    const label=current.kind==='invoice'?'Invoice':'Estimate';
    setMessage(result.documentStatusSaved===false?`${label} emailed to ${result.recipient}. The email sent, but HQ could not update its status.`:`${label} emailed to ${result.recipient}.`);
   }catch(e){setError(e instanceof Error?e.message:'Unable to send this document.');}
-  finally{setBusy(false);}
+  finally{sendLock.current=false;setBusy(false);}
  }
  return <section className="panel billingV8"><div className="panelHead"><div><h3>Estimate & Invoice Editor</h3><p className="muted">Manage line items, document details, and recorded payments.</p></div>{current&&<div className="cardActions">{db&&current.kind==='estimate'&&current.status==='approved'&&<button type="button" className="primary" disabled={!billingLoaded||busy||!currentItems.length} onClick={()=>void convertToInvoice()}>{busy?'Converting…':'Convert to invoice'}</button>}<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={()=>setPrintOpen(true)}>Preview / Print PDF</button>{db&&<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={downloadPdf}>Download PDF</button>}{db&&billingLoaded&&<button type="button" className="primary" disabled={busy||!current.recipient_email?.trim()} onClick={()=>void sendDocument()} title={!current.recipient_email?.trim()?'Add a recipient email to this document first':'Send the PDF directly from the business Gmail account'}>{busy?'Sending…':'Send to customer'}</button>}</div>}</div>
  {error&&<div className="error" role="alert">{error}</div>}{message&&<div className="success" role="status">{message}</div>}

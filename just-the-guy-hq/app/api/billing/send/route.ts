@@ -35,7 +35,7 @@ export async function POST(req:NextRequest){
   if(docError||!doc)return NextResponse.json({error:'This document is not available in your HQ account.'},{status:404});
   if(doc.status==='void')return NextResponse.json({error:'A void document cannot be emailed.'},{status:409});
   if(typeof doc.recipient_email!=='string'||! /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(doc.recipient_email.trim()))return NextResponse.json({error:'Add a valid recipient email to this document before sending.'},{status:400});
-  const {data:connection,error:connectionError}=await db.from('google_calendar_connections').select('refresh_token_ciphertext').eq('user_id',user.id).maybeSingle();
+  const {data:connection,error:connectionError}=await db.from('google_calendar_connections').select('refresh_token_ciphertext').eq('user_id',user.id).eq('organization_id',orgId).maybeSingle();
   if(connectionError||!connection?.refresh_token_ciphertext)return NextResponse.json({error:'Connect the business Google account in HQ before sending.'},{status:409});
 
   const access=await tokenRequest(new URLSearchParams({grant_type:'refresh_token',refresh_token:decrypt(connection.refresh_token_ciphertext)}));
@@ -89,8 +89,8 @@ export async function POST(req:NextRequest){
   }
   let statusSaved=true;
   if(doc.status==='draft'){
-   const {error:statusError}=await db.from('documents').update({status:'sent'}).eq('id',doc.id).eq('organization_id',orgId).eq('status','draft');
-   statusSaved=!statusError;
+   const {data:updated,error:statusError}=await db.from('documents').update({status:'sent'}).eq('id',doc.id).eq('organization_id',orgId).eq('status','draft').select('id').maybeSingle();
+   statusSaved=!statusError&&Boolean(updated);
   }
   return NextResponse.json({sent:true,recipient:doc.recipient_email.trim(),documentStatusSaved:statusSaved,messageId:sentData.id||null});
  }catch(error){
