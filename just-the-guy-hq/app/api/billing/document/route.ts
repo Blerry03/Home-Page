@@ -18,7 +18,7 @@ async function readDocument(request:Request){
   db=createClient(supabaseUrl,key,{global:{headers:{Authorization:'Bearer '+token}},auth:{persistSession:false,autoRefreshToken:false}});
  }
  const data=await loadBillingDocument(db,id);
- return data?{...data,shared}:null;
+ return data&&(!shared||['sent','approved','declined','paid'].includes(data.doc.status))?{...data,shared}:null;
 }
 
 export async function GET(request:Request){

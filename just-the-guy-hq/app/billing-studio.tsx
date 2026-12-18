@@ -16,20 +16,82 @@ const itemTotals=billingLineTotals;
 const escapeHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 function printableDocument(document:Document,customer:Client|undefined,property:Property|undefined,items:Item[],summary:{subtotal:number;discount:number;tax:number;total:number},paid:number,issued:string,due:string,po:string,terms:string){
  const h=escapeHtml;
- const label=document.kind==='invoice'?'Invoice':'Estimate';
+ const invoice=document.kind==='invoice';
+ const label=invoice?'Invoice':'Estimate';
  const address=property?[property.address_line1,[property.city,property.state,property.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '):'';
  const total=items.length?summary.total:Number(document.amount||0);
+ const balance=Math.round((total-paid)*100)/100;
+ const headline=invoice?(balance<0?'Overpayment recorded':'Balance due'):'Estimate total';
+ const amount=invoice?Math.abs(balance):total;
  const rows=items.length?items.map(item=>{
+  const values=itemTotals(item);
   const name=item.item_name||item.description;
-  return `<tr><td><strong>${h(name)}</strong>${item.item_name&&item.description?`<div class="detail">${h(item.description)}</div>`:''}</td><td>${h(item.quantity)} ${h(item.unit)}</td><td>${money(item.unit_price)}</td><td>${money(itemTotals(item).total)}</td></tr>`;
- }).join(''):`<tr><td>${h(document.title)}</td><td>1</td><td>${money(total)}</td><td>${money(total)}</td></tr>`;
+  return `<article class="item"><div class="itemHeading"><div><h3>${h(name)}</h3><div class="itemMeta">${h(item.quantity)} ${h(item.unit)} × ${money(item.unit_price)}</div></div><div class="lineTotal">${money(values.total)}</div></div>${item.item_name&&item.description?`<p class="detail">${h(item.description)}</p>`:''}${values.discount||values.tax?`<div class="adjustments">${values.discount?`<span>Discount −${money(values.discount)}</span>`:''}${values.tax?`<span>Tax ${money(values.tax)}</span>`:''}</div>`:''}</article>`;
+ }).join(''):`<article class="item"><div class="itemHeading"><div><h3>${h(document.title)}</h3><div class="itemMeta">1 × ${money(total)}</div></div><div class="lineTotal">${money(total)}</div></div></article>`;
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label} ${h(document.number)}</title><style>
- @page{size:letter;margin:0.6in}*{box-sizing:border-box}body{margin:0;padding:24px;font:14px/1.45 system-ui,sans-serif;color:#23344b}header{border-top:5px solid #24639d;padding:18px 0;border-bottom:1px solid #cbd7e3;display:flex;justify-content:space-between;gap:16px}h1,h2,p{margin:0 0 8px}.brandLogo{width:148px;max-width:100%;height:auto;display:block;margin-bottom:6px}.companyPhone{font-size:12px;color:#46566a}h1{font-size:26px;color:#163c67}h2{font-size:17px}address{font-style:normal;margin:18px 0}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{padding:9px 4px;border-bottom:1px solid #dce5ee;text-align:right;overflow-wrap:anywhere}th:first-child,td:first-child{text-align:left;width:48%}th{color:#163c67}thead{display:table-header-group}tr{break-inside:avoid}.detail,.terms{white-space:pre-wrap;overflow-wrap:anywhere}.detail{color:#46566a}dl{margin:18px 0 18px auto;width:min(100%,280px);break-inside:avoid}dl div{display:flex;justify-content:space-between;gap:8px;padding:4px 0}dd{margin:0}.grand{font-weight:700;border-top:2px solid #24639d}section{margin-top:18px} @media print{body{padding:0}}
- </style></head><body><header><div><img class="brandLogo" src="/jtg-email-logo.png" alt="Just The Guy Gutters &amp; Exteriors"><strong>Just The Guy Gutters &amp; Exteriors</strong><p class="companyPhone">517-885-8953</p></div><div><h1>${label}</h1><p>${h(document.number)}</p><p>Issued ${h(issued)}</p>${due?`<p>${label==='Invoice'?'Due':'Expires'} ${h(due)}</p>`:''}</div></header>
- <address><strong>${h(customer?.name||'')}</strong>${address?`<br>${h(address)}`:''}</address><h2>${h(document.title)}</h2>${po?`<p>Purchase order ${h(po)}</p>`:''}
- <table><thead><tr><th scope="col">Service</th><th scope="col">Quantity</th><th scope="col">Price</th><th scope="col">Line total</th></tr></thead><tbody>${rows}</tbody></table>
- <dl><div><dt>Subtotal</dt><dd>${money(items.length?summary.subtotal:total)}</dd></div>${summary.discount?`<div><dt>Discount</dt><dd>−${money(summary.discount)}</dd></div>`:''}${summary.tax?`<div><dt>Tax</dt><dd>${money(summary.tax)}</dd></div>`:''}<div class="grand"><dt>Total</dt><dd>${money(total)}</dd></div>${label==='Invoice'&&paid>0?`<div><dt>Payments received</dt><dd>${money(paid)}</dd></div><div><dt>Balance due</dt><dd>${money(total-paid)}</dd></div>`:''}</dl>
- ${terms?`<section><h2>Terms</h2><div class="terms">${h(terms)}</div></section>`:''}</body></html>`;
+ @page{size:letter;margin:0.5in}
+ :root{color-scheme:light;--navy:#0c204f;--navy-dark:#0c204f;--blue:#1a4e7e;--ink:#243449;--muted:#53647a;--line:#dbe5ee;--paper:#fff;--soft:#f3f7fa}
+ *{box-sizing:border-box}
+ body{margin:0;background:#eef3f7;padding:18px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);overflow-wrap:anywhere}
+ h1,h2,h3,p{margin:0}strong{font-weight:650}
+ .document{max-width:800px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 8px 30px #12345612}
+ .brandBand{padding:24px 28px;background:var(--navy);border-bottom:4px solid #3275a6;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:20px}
+ .brand{display:flex;align-items:center;gap:14px;flex:1;min-width:0}
+ .brandLogo{width:128px;max-width:45%;height:auto;display:block;padding:6px;background:#fff;border-radius:8px}
+ .companyName{display:block;font-size:15px;line-height:1.35}
+ .companyPhone{margin-top:4px;font-size:12px;color:#e7edf6;white-space:nowrap}
+ .documentType{font-size:19px;line-height:1.3;color:var(--ink);font-weight:650;letter-spacing:-0.02em;margin-bottom:7px}
+ .main{padding:23px 28px 25px}
+ .hero{text-align:center;border-bottom:1px solid var(--line);padding:13px 6px 24px;margin-bottom:24px}
+ .amountLabel{color:var(--muted);font-weight:650;font-size:12px;letter-spacing:.045em;text-transform:uppercase}
+ .amount{font-size:43px;line-height:1.1;color:var(--navy-dark);font-weight:750;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin:7px 0 5px}
+ .amountContext{font-size:13px;color:var(--muted);margin-top:5px}.dueLine{font-size:13px;font-weight:650;color:var(--ink);margin-top:7px}
+ .facts{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;padding:0 0 20px;border-bottom:1px solid var(--line)}
+ .facts>div{min-width:0}.smallLabel{display:block;font-size:11px;color:var(--muted);font-weight:650;text-transform:uppercase;letter-spacing:.055em;margin-bottom:6px}
+ .customer{font-size:16px;font-weight:650;color:var(--navy-dark);font-style:normal}
+ .address{font-size:13px;margin:4px 0 0;color:var(--muted);font-style:normal}
+ .dates{margin:0;display:grid;gap:5px;font-size:13px}
+ .dates div{display:flex;justify-content:space-between;gap:9px}.dates dt{color:var(--muted);font-weight:500;flex:1}.dates dd{margin:0;text-align:right;font-weight:600;max-width:70%}
+ section{margin:22px 0 0}h2{font-size:16px;font-weight:700;color:var(--navy-dark);letter-spacing:-.015em}
+ .serviceTitle{font-size:15px;color:var(--ink);margin-top:6px}
+ .items{display:grid;gap:9px;margin-top:12px}
+ .item{border:1px solid var(--line);border-radius:9px;padding:13px 16px;background:#fff;break-inside:avoid}
+ .itemHeading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+ .itemHeading>div:first-child{min-width:0;flex:1}.item h3{font-size:14px;color:var(--navy-dark);line-height:1.35;font-weight:650}
+ .itemMeta{color:var(--muted);font-size:12px;margin-top:3px}
+ .lineTotal{flex:none;white-space:nowrap;color:var(--navy-dark);font-weight:700;font-variant-numeric:tabular-nums}
+ .detail,.termsText{white-space:pre-wrap;overflow-wrap:anywhere}.detail{color:#45566b;font-size:13px;margin-top:8px}
+ .adjustments{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:8px}
+ .totals{margin:18px 0 0 auto;width:min(100%,340px);break-inside:avoid}
+ .totals div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:7px 0;font-size:13px}
+ .totals dt{color:var(--muted)}.totals dd{margin:0;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+ .totals .grand{border-top:1px solid var(--line);margin-top:5px;padding-top:11px}.totals .grand dt,.totals .grand dd{font-weight:750;color:var(--navy-dark);font-size:16px}
+ .totals .grand dd{color:#176747}
+ .totals .final{background:var(--soft);border:1px solid var(--line);padding:12px;border-radius:8px;margin-top:7px;color:var(--navy-dark);font-weight:700}
+ .totals .final dt{color:inherit}.terms{border-top:1px solid var(--line);padding-top:17px}.termsText{font-size:13px;color:#45566b;margin-top:9px}
+ .footer{border-top:1px solid var(--line);background:var(--soft);padding:13px 28px;text-align:center;font-size:11px;color:var(--muted)}
+ @media screen and (max-width:560px){
+ body{padding:8px;font-size:13px}.document{border-radius:11px}.brandBand{padding:16px;gap:12px}.brand{gap:9px}.brandLogo{width:76px}.companyName{font-size:12px}.companyPhone{font-size:11px}.documentType{font-size:18px}
+ .main{padding:18px 16px}.hero{padding:9px 0 19px;margin-bottom:19px}.amount{font-size:35px}
+ .facts{grid-template-columns:1fr;gap:15px;padding-bottom:16px}.dates{max-width:100%}.item{padding:12px}.itemHeading{gap:9px}.lineTotal{font-size:13px}.footer{padding:12px 16px}
+ }
+ @media screen and (max-width:355px){.brand{display:block}.brandLogo{max-width:100%;margin-bottom:7px}.itemHeading{flex-wrap:wrap}.lineTotal{margin-left:auto}}
+ @media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{background:#fff;padding:0;font-size:12px;line-height:1.35}.document{border:0;box-shadow:none;max-width:none;border-radius:0;overflow:visible}
+ .brandBand{padding:10px 16px}.brandLogo{width:88px}.companyName{font-size:13px}.main{padding:12px 16px}.hero{padding:4px 4px 12px;margin-bottom:12px}.documentType{font-size:17px;margin-bottom:4px}.amount{font-size:33px;margin:4px 0}.amountContext,.dueLine{margin-top:3px;font-size:12px}
+ .facts{padding-bottom:10px;gap:14px;break-inside:avoid}.smallLabel{margin-bottom:4px}.customer{font-size:15px}.dates{gap:3px}.address{margin-top:2px}
+ section{margin-top:13px}h2{font-size:15px;break-after:avoid}.serviceTitle{margin-top:3px}.items{display:block;margin-top:7px}.item{margin-bottom:5px;padding:8px 10px}.itemHeading{break-inside:avoid}.itemMeta{margin-top:1px}.detail,.adjustments{margin-top:4px}
+ .totals{margin-top:8px}.totals div{padding:3px 0}.totals .grand{padding-top:6px}.totals .final{padding:7px;margin-top:4px}.terms{padding-top:9px}.terms h2{break-after:avoid}.termsText{margin-top:6px}.footer{padding:7px;break-inside:avoid}
+ }
+ </style></head><body><div class="document"><header class="brandBand"><div class="brand"><img class="brandLogo" src="/jtg-email-logo.png" alt="Just The Guy Gutters &amp; Exteriors"><div><strong class="companyName">Just The Guy<br>Gutters &amp; Exteriors</strong><p class="companyPhone">517-885-8953</p></div></div></header>
+ <main class="main"><div class="hero"><h1 class="documentType">${label} ${h(document.number)}</h1><p class="amountLabel">${headline}</p><p class="amount">${money(amount)}</p>${due?`<p class="dueLine">${invoice?'Due date':'Expiration date'}: ${h(due)}</p>`:''}${invoice&&paid>0?`<p class="amountContext">${money(paid)} in recorded payments · ${money(total)} invoice total</p>`:''}</div>
+ <div class="facts"><div><span class="smallLabel">${invoice?'Bill to':'Prepared for'}</span><address class="customer">${h(customer?.name||'')}</address>${address?`<p class="address">${h(address)}</p>`:''}</div><div><span class="smallLabel">Document details</span><dl class="dates"><div><dt>Issued</dt><dd>${h(issued)}</dd></div>${due?`<div><dt>${invoice?'Due':'Expires'}</dt><dd>${h(due)}</dd></div>`:''}${po?`<div><dt>Purchase order</dt><dd>${h(po)}</dd></div>`:''}</dl></div></div>
+ <section><span class="smallLabel">Service summary</span><h2 class="serviceTitle">${h(document.title)}</h2></section>
+ <section><h2>Items &amp; pricing</h2><div class="items">${rows}</div></section>
+ <dl class="totals"><div><dt>Subtotal</dt><dd>${money(items.length?summary.subtotal:total)}</dd></div>${summary.discount?`<div><dt>Discount</dt><dd>−${money(summary.discount)}</dd></div>`:''}${summary.tax?`<div><dt>Tax</dt><dd>${money(summary.tax)}</dd></div>`:''}<div class="grand"><dt>${invoice?'Invoice total':'Estimate total'}</dt><dd>${money(total)}</dd></div>${invoice&&paid>0?`<div><dt>Payments received</dt><dd>−${money(paid)}</dd></div><div class="final"><dt>${headline}</dt><dd>${money(amount)}</dd></div>`:''}</dl>
+ ${terms?`<section class="terms"><h2>Terms &amp; conditions</h2><div class="termsText">${h(terms)}</div></section>`:''}</main>
+ <footer class="footer">Just The Guy Gutters &amp; Exteriors · 517-885-8953</footer></div></body></html>`;
 }
 export default function BillingStudio({organizationId,documents,clients,properties,selectedDocumentId,hideSelector=false,onConverted,onUpdated,onDemoConvert,onCreateJob,onConnectEmail}:{organizationId:string;documents:Document[];clients:Client[];properties:Property[];selectedDocumentId?:string;hideSelector?:boolean;onConverted:(id:string)=>void;onUpdated:(id:string,patch:Partial<Document>)=>Promise<void>;onDemoConvert:(source:Document,lines:Item[])=>Promise<string>;onCreateJob:(source:Document)=>Promise<void>;onConnectEmail?:()=>void}){
  const [doc,setDoc]=useState(selectedDocumentId||'');const [items,setItems]=useState<Item[]>([]);const [payments,setPayments]=useState<Payment[]>([]);const [catalog,setCatalog]=useState<Catalog[]>([]);

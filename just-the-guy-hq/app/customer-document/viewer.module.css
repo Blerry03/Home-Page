@@ -1,0 +1,55 @@
+.root{min-height:100dvh;background:#fff;color:#26272a;font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+.brand{background:#0b1f50;color:#fff;box-shadow:0 3px 9px #0003;position:sticky;top:0;z-index:10}
+.brandInner{max-width:960px;margin:auto;padding:37px 24px;min-height:155px;display:flex;align-items:center;gap:12px;font-size:24px;font-weight:700;line-height:1.22}
+.logo{background:#fff;flex:none;width:70px;height:70px;border-radius:50%;display:grid;place-items:center;overflow:hidden;padding:7px}
+.logo img{width:100%;height:100%;object-fit:contain}
+.container{max-width:860px;margin:0 auto;background:#fff}
+.demo{background:#f2f6ff;color:#233762;padding:10px 20px;text-align:center;font-size:12px;font-weight:600;border-bottom:1px solid #d8e3f5}
+.summary{padding:28px 26px 30px;text-align:center;border-bottom:1px solid #e2e4e9;display:flex;flex-direction:column;align-items:center}
+.number{font-size:18px;font-weight:500}
+.summary h1{font-size:clamp(43px,8vw,64px);line-height:1.15;font-weight:700;letter-spacing:-2px;margin:4px 0;color:#303134;font-variant-numeric:tabular-nums}
+.amountLabel{color:#777;font-size:15px;margin-bottom:5px}
+.deadline{font-size:17px;color:#303134;font-weight:600}
+.status{border-radius:99px;margin:12px 0 0;padding:4px 13px;background:#edf1f9;color:#26426f;font-size:12px;font-weight:700;letter-spacing:.02em}
+.status[data-status=approved],.status[data-status=paid]{background:#eaf6ee;color:#197047}
+.status[data-status=declined]{background:#faf0eb;color:#8b4130}
+.billTo{padding:18px 26px;border-bottom:1px solid #e2e4e9}
+.billTo span,.billTo div{display:block;color:#73767d;font-size:15px}
+.billTo strong{display:block;font-size:19px;font-weight:600;margin:2px 0}
+.items{background:#f8f9fb}
+.item{padding:18px 26px 20px;border-bottom:1px solid #eceef1}
+.item h2{font-size:18px;line-height:1.3;font-weight:650;margin:0;color:#1d2024}
+.item p{font-size:14px;margin:5px 0 0;color:#484b51;white-space:pre-wrap}
+.amountRow{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin-top:13px;font-size:17px}
+.amountRow span{color:#747880}
+.amountRow strong{flex:none;color:#31343a;font-weight:650;font-variant-numeric:tabular-nums}
+.totals{padding:0 26px 13px}
+.totals dl{margin:0;padding:16px 0;display:grid;gap:9px}
+.totals dl div{display:flex;align-items:baseline;justify-content:space-between;gap:20px;margin-left:auto;width:min(100%,355px);font-size:17px}
+.totals dt{margin:0;color:#737780}
+.totals dd{margin:0;text-align:right;font-weight:650;flex:none;font-variant-numeric:tabular-nums}
+.totals .total dd{color:#2e9458}
+.balance{border-top:1px solid #dfe3e9}
+.terms{border-block:1px solid #e2e4e9;padding:16px 26px}
+.terms summary{list-style:none;cursor:pointer;font-weight:650;font-size:18px;display:flex;align-items:center;justify-content:space-between;gap:15px}
+.terms summary::-webkit-details-marker{display:none}
+.terms summary::after{content:"";display:block;width:10px;height:10px;border-right:2px solid #7b7d83;border-bottom:2px solid #7b7d83;transform:rotate(45deg);margin-right:3px}
+.terms[open] summary::after{transform:rotate(225deg)}
+.terms p{font-size:16px;margin:14px 0 0;white-space:pre-wrap}
+.nextSteps{padding:26px}
+.nextSteps p{font-size:15px;color:#5f636b;margin:0 0 12px}
+.demoFeedback{text-align:center}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.buttons button{border:0;border-radius:5px;padding:19px 12px;font:600 15px/1.2 system-ui;cursor:pointer}
+.approve{background:#4faf76;color:white}
+.approve:hover{background:#36885a}
+.reject{background:#d9dadd;color:#28292a}
+.reject:hover{background:#cbccd0}
+.contact{display:block;margin:12px 0;background:#173b78;color:#fff;text-align:center;text-decoration:none;padding:15px 20px;border-radius:6px;font-weight:600}
+.contact:focus-visible,.buttons button:focus-visible,.terms summary:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+.footer{text-align:center;font-size:13px;color:#777;padding:12px 24px 28px}
+.footer a{color:#153a79}
+.empty{text-align:center;padding:64px 26px;max-width:480px;margin:auto}
+.empty h1{font-size:25px}
+@media(max-width:540px){.brandInner{padding:29px 15px;min-height:145px;gap:10px;font-size:18px}.logo{width:56px;height:56px;padding:6px}.summary{padding:20px 16px 25px}.summary h1{font-size:48px}.number,.deadline{font-size:16px}.billTo,.item,.terms,.nextSteps{padding-left:16px;padding-right:16px}.totals{padding-left:16px;padding-right:16px}.item h2,.terms summary{font-size:17px}.amountRow,.totals dl div{font-size:16px}.footer span{display:none}.footer a{display:block}}
+@media print{.brand{position:static;box-shadow:none}.buttons,.demo,.contact{display:none}.root{background:white}.container{max-width:none}.summary h1{font-size:42px}}

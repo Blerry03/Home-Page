@@ -1,5 +1,8 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {authenticate,decrypt,googleReady,tokenRequest} from '../../../../lib/google-server';
+import {authenticate,createDocumentShareToken,decrypt,googleReady,tokenRequest} from '../../../../lib/google-server';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {renderBillingEmail} from '../../../../lib/billing-email-template';
 import {billingLineTotals} from '../../../../lib/billing-money';
 import {validBillingEmail} from '../../../../lib/billing-delivery';
 import {loadBillingDocument,makeBillingPdf} from '../../../../lib/billing-pdf-server';
@@ -9,8 +12,6 @@ import {loadPropertyPhotoAttachments} from '../../../../lib/property-photos-serv
 export const runtime='nodejs';
 const businessEmail='justtheguyguttersandexterior@gmail.com';
 const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-const h=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
 const failure=(error:string,status:number)=>NextResponse.json({error},{status});
 export async function POST(req:NextRequest){
  try{
@@ -43,13 +44,23 @@ export async function POST(req:NextRequest){
   let photos:BillingAttachment[]=[];
   try{if(photoIds.length)photos=await loadPropertyPhotoAttachments(db,orgId,doc.property_id,photoIds);}
   catch(e){return failure(e instanceof Error?e.message:'A selected property photo is unavailable.',422);}
-  const labels=doc.kind==='invoice'?{label:'Invoice',due:'Due date'}:{label:'Estimate',due:'Expires'};
   const total=items.reduce((sum,item)=>sum+billingLineTotals(item).total,0);
   const paid=payments.reduce((sum,item)=>sum+Number(item.amount),0);
-  const date=doc.kind==='invoice'?doc.due_date:doc.expiration_date||doc.due_date;
+  const deadline=doc.kind==='invoice'?doc.due_date:doc.expiration_date||doc.due_date;
+  const date=deadline&&/^\d{4}-\d{2}-\d{2}$/.test(deadline)?new Date(deadline+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'long',day:'numeric',year:'numeric'}):deadline||'';
   const address=property?[property.address_line1,property.city,property.state,property.postal_code].filter(Boolean).join(', '):'';
-  const lines=[client?.name?'Hello '+client.name+',':'Hello,','',`Please see the attached ${labels.label.toLowerCase()} for ${doc.title}.`,`${labels.label} #${doc.number}: ${money(total)}`,...(doc.kind==='invoice'&&paid?[`Balance due: ${money(Math.max(0,total-paid))}`]:[]),...(date?[`${labels.due}: ${date}`]:[]),...(address?[`Service address: ${address}`]:[]),...(photos.length?[`${photos.length} job photo(s) attached.`]:[]),'','Thank you,','Just The Guy Gutters & Exteriors','517-885-8953'];
-  const raw=makeBillingMime({sender:businessEmail,recipient,subject:`${labels.label} ${doc.number} | Just The Guy Gutters & Exteriors`,text:lines.join('\n'),html:`<div style="max-width:620px;font:15px/1.55 Arial,sans-serif;color:#173659;border-top:4px solid #309550;padding:18px"><strong>Just The Guy Gutters &amp; Exteriors</strong><p>${lines.map(h).join('<br>')}</p></div>`,attachments:[{filename:pdf.filename,mimeType:'application/pdf',bytes:pdf.bytes},...photos]});
+  let logo:Buffer|undefined;
+  try{logo=await readFile(path.join(process.cwd(),'public','jtg-email-logo.png'));}catch{}
+  // Only enable customer links for an explicitly configured, verified deployment.
+  // The private preview must remain protected and must never share another environment's documents.
+  let viewUrl:string|undefined;
+  if(process.env.CUSTOMER_DOCUMENT_BASE_URL){
+   const base=new URL(process.env.CUSTOMER_DOCUMENT_BASE_URL);
+   if(base.protocol!=='https:'||base.username||base.password)throw Error('Customer document URL must be a verified HTTPS deployment.');
+   const link=new URL('/customer-document',base);link.searchParams.set('id',doc.id);link.searchParams.set('share',createDocumentShareToken(doc.id));viewUrl=link.toString();
+  }
+  const {subject,text,html}=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client?.name||'',total,paid,deadline:date,address,photoCount:photos.length,viewUrl,hasLogo:Boolean(logo)});
+  const raw=makeBillingMime({sender:businessEmail,recipient,subject,text,html,inlineLogo:logo,attachments:[{filename:pdf.filename,mimeType:'application/pdf',bytes:pdf.bytes},...photos]});
   let sent:Response;
   try{sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+access.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw}),cache:'no-store'});}
   catch{return failure('Gmail did not confirm delivery. Check Sent mail before trying again.',502);}
