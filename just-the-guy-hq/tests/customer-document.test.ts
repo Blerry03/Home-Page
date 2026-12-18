@@ -18,3 +18,12 @@ test('demo provides accurate synthetic estimate and invoice figures, including d
  const invoice=exampleCustomerDocument('invoice');assert.equal(invoice.total,2100);assert.equal(invoice.paid,500);assert.equal(invoice.balance,1600);assert.equal(formatDocumentDate(invoice.deadline),'January 17, 2027');
  assert.match(invoice.billTo,/Sample/);
 });
+test('optional footage is omitted from customer payload by default and totals never change',()=>{
+ for(const kind of ['estimate','invoice'] as const){
+  const hidden=exampleCustomerDocument(kind), detailed=exampleCustomerDocument(kind,true);
+  assert.equal(hidden.showMeasurements,false);assert.equal(detailed.showMeasurements,true);
+  assert.equal(hidden.total,detailed.total);assert.equal(hidden.balance,detailed.balance);
+  assert.equal('quantity' in hidden.lines[0],false);assert.equal('unitPrice' in hidden.lines[0],false);assert.equal('unit' in hidden.lines[0],false);
+  assert.equal(detailed.lines[0].quantity,100);assert.equal(detailed.lines[0].unit,'ft');assert.equal(detailed.lines[0].unitPrice,12);
+ }
+});

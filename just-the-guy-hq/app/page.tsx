@@ -262,9 +262,9 @@ export default function Page(){
     setNotice('Draft saved in this browser (demo mode).');
     return id;
    }
-   const {special_order,special_order_details,special_order_max_amount,...draftHeader}=document;
+   const {show_measurements,special_order,special_order_details,special_order_max_amount,...draftHeader}=document;
    const args={org:orgId,header:{...draftHeader,client_id:draftHeader.client_id||null},lines:items.map(({id:_temp,...item})=>item)};
-   const {data:id,error:saveError}=special_order?await supabase!.rpc('hq_create_billing_draft_with_special_order',{...args,enabled:true,details:special_order_details,maximum_amount:special_order_max_amount??null}):await supabase!.rpc('hq_create_billing_draft',args);
+   const {data:id,error:saveError}=await supabase!.rpc('hq_create_billing_draft_with_display',{...args,show_measurements:show_measurements===true,enabled:special_order===true,details:special_order_details??null,maximum_amount:special_order_max_amount??null});
    if(saveError||!id)throw new Error(saveError?.message||'Unable to save the draft.');
    await refresh(orgId);
    return id;
@@ -279,7 +279,7 @@ export default function Page(){
   const contacts=store.contacts.filter(c=>c.client_id===source.client_id&&c.email);
   const contact=contacts.find(c=>c.role==='billing')||contacts.find(c=>c.role==='primary')||contacts[0];
   const items:DraftItem[]=lines.map(i=>({...i,item_name:i.item_name||i.description,discount_type:i.discount_type==='percent'?'percent':'amount',discount_value:i.discount_value||0}));
-  const id=await saveNewDocument({kind:'invoice',number:'',status:'draft',client_id:source.client_id,property_id:source.property_id,job_id:source.job_id,recipient_contact_id:contact?.id||source.recipient_contact_id,recipient_email:contact?.email||source.recipient_email,title:source.title,amount:source.amount,issue_date:localToday(),due_date:null,purchase_order:source.purchase_order||null,contract_terms:source.contract_terms||'',notes:source.notes||'',items});
+  const id=await saveNewDocument({kind:'invoice',show_measurements:source.show_measurements===true,number:'',status:'draft',client_id:source.client_id,property_id:source.property_id,job_id:source.job_id,recipient_contact_id:contact?.id||source.recipient_contact_id,recipient_email:contact?.email||source.recipient_email,title:source.title,amount:source.amount,issue_date:localToday(),due_date:null,purchase_order:source.purchase_order||null,contract_terms:source.contract_terms||'',notes:source.notes||'',items});
   setStore(prev=>({...prev,documents:prev.documents.map(d=>d.id===id?{...d,source_estimate_id:source.id}:d)}));
   return id;
  }

@@ -83,7 +83,7 @@ export async function makeBillingPdf(data:NonNullable<Awaited<ReturnType<typeof 
   right(money(row.amount),562,y-12,12,true);y-=26;
   for(const title of titleLines.slice(1)){ensure(18);draw(title,50,y,12,true);y-=18;}
   if(row.description)text(row.description,50,10,false,ink,512);
-  text(row.quantity,50,10,false,muted,512);if(row.adjustment)text(row.adjustment,50,9,false,muted,512);
+  if(doc.show_measurements===true)text(row.quantity,50,10,false,muted,512);if(row.adjustment)text(row.adjustment,50,9,false,muted,512);
   y-=2;rule();y-=8;
  }
  ensure(53+(sum.discount?23:0)+(sum.tax?23:0)+(doc.kind==='invoice'&&paid?46:0));y-=3;
