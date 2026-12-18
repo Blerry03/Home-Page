@@ -2,10 +2,11 @@ import type {Metadata} from 'next';
 import {admin,verifyDocumentShareToken} from '../../lib/google-server';
 import {canViewIssuedDocument,exampleCustomerDocument,presentCustomerDocument,type CustomerDocument,type DocumentInput} from '../../lib/customer-document';
 import CustomerDocumentView from './viewer';
+import DemoPacketViewer from './demo-packet-viewer';
 export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Document | Just The Guy Gutters & Exteriors',robots:{index:false,follow:false},referrer:'no-referrer'};
 const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-type Query={demo?:string|string[];id?:string|string[];share?:string|string[]};
+type Query={demo?:string|string[];id?:string|string[];share?:string|string[];packet?:string|string[]};
 const one=(v:string|string[]|undefined)=>typeof v==='string'?v:'';
 async function getIssued(id:string,share:string):Promise<CustomerDocument|null>{
  if(!uuid.test(id)||!share||!verifyDocumentShareToken(share,id))return null;
@@ -27,7 +28,8 @@ async function getIssued(id:string,share:string):Promise<CustomerDocument|null>{
 export default async function CustomerDocumentPage({searchParams}:{searchParams:Promise<Query>}){
  const query=await searchParams;
  const demo=one(query.demo);
- if((demo==='estimate'||demo==='invoice')&&!query.id&&!query.share)return <CustomerDocumentView document={exampleCustomerDocument(demo)} demo/>;
+ if(demo==='estimate'&&!query.id&&!query.share&&query.packet)return <DemoPacketViewer packetId={one(query.packet)}/>;
+ if((demo==='estimate'||demo==='invoice')&&!query.id&&!query.share&&!query.packet)return <CustomerDocumentView document={exampleCustomerDocument(demo)} demo/>;
  let document:CustomerDocument|null=null;
  try{document=await getIssued(one(query.id),one(query.share))}catch{/* Invalid or unavailable links use the same safe response. */}
  return <CustomerDocumentView document={document} demo={false}/>;
