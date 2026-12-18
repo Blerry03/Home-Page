@@ -43,3 +43,21 @@ Isolated branch based on the latest dashboard aesthetic work, not production.
 - Pinned resolved dependencies in the lockfile and added dispatch regression tests.
 
 Test in demo mode only. No Supabase migration, production write, external email/calendar operation, or payment was performed. The authenticated test workspace, real Gmail delivery, Calendar integration, payment processing and full business workflow remain to be verified separately.
+
+## Master requirements tracking (December 17–18)
+
+This is the staged implementation branch `hq-reliability-dec17`. Use the isolated demo or an explicitly verified test environment; do not promote this branch to production merely because it builds.
+
+| Area | Implemented or improved in demo | Remaining before production |
+|---|---|---|
+| Dashboard & CRM | Shared customers/properties, history, matching by name/phone/email, global search, desktop and mobile operational views | Full duplicate merge audit, roles, configurable widgets, tasks and activity timeline |
+| Scheduling | Day/week/month navigation, new customer/property/appointment together, conflict warning, job statuses and mobile work list | Named crews, drag/drop, recurrence, availability, two-way Google testing; internal scheduling must never automatically email customers |
+| Estimates and invoices | Manual recipient, itemized amounts, draft persistence, numbering, preview; later edits refresh document totals and details; direct send code gated to connected mode | Test server PDF/email/approval and deduplicated conversion; immutable revision and delivery ledger; customer acceptance and signatures |
+| Payments | Demo received-payment history, partial balance, duplicate-reference guard, full-paid state; payment records cannot be casually deleted | Atomic server-side balance validation, idempotency, audited reversals, actual Square/provider testing and verified reconciliation |
+| Jobs & field | Customer, job and property links; status and existing measurement tools | Photos and storage security, material reservations, work order and job costing, signatures and actual crew permissions |
+| Finance, inventory & personnel | Existing separate screens and basic tools | Shared real data, payroll approvals, secure bank feeds, receipt matching and reconciliation, tax export, real profit reporting |
+| Leads, marketing, communication | Explicit operator-initiated document send code; existing lead-source fields | Pipeline, approved message templates, communication logs, authorized provider connections, marketing analytics |
+| Brand and culture | Official logo, authentic crew image, blue/green branding, responsive work views | Admin-managed logo/photo/slogans and milestones, personalized dashboard, role-specific navigation and accessibility review |
+| Reliability & security | Scoped reads/writes, linked-record guards, safer billing actions, local tests | Role-separated accounts, RLS and storage verification, audited backups and restore, true multi-user concurrency and monitoring |
+
+No production migration, email, calendar event, payment charge, or real customer record change was performed in this pass.

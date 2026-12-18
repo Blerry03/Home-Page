@@ -30,3 +30,13 @@ export function billingLineTotals(item: BillingLine) {
   const tax = roundedDivide(taxable * scaled(item.tax_rate, 2), BigInt(10000));
   return {base:Number(base)/100, discount:Number(discount)/100, tax:Number(tax)/100, total:Number(taxable+tax)/100};
 }
+
+/** Sum integer cents rather than accumulating floating-point rounding errors. */
+export function billingDocumentTotal(lines: BillingLine[]) {
+ return lines.reduce((cents,line)=>cents+Math.round(billingLineTotals(line).total*100),0)/100;
+}
+export function validateBillingDates(issue: string, due: string) {
+ if (!/^\d{4}-\d{2}-\d{2}$/.test(issue) || Number.isNaN(Date.parse(issue))) return 'Choose an issue date.';
+ if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(Date.parse(due)) || due < issue)) return 'The due or expiration date cannot be before the issue date.';
+ return '';
+}
