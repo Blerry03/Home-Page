@@ -44,3 +44,20 @@ export function deletionBlock(store:Store,table:keyof Store,id:string):string|nu
   return 'Only draft documents can be deleted.';
  return null;
 }
+
+export function shiftDate(value:string,days:number) {
+ const d=new Date(value+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);
+}
+export function matchingCustomers(store:Store,input:{name?:string;phone?:string;email?:string}) {
+ const name=input.name?.trim().toLowerCase().replace(/\s+/g,' ')||'';
+ const normalizePhone=(phone:string|undefined|null)=>{const digits=(phone||'').replace(/\D/g,'');return digits.length===11&&digits.startsWith('1')?digits.slice(1):digits};
+ const phone=normalizePhone(input.phone),email=input.email?.trim().toLowerCase()||'';
+ return store.clients.flatMap(client=>{
+  const contacts=store.contacts.filter(c=>c.client_id===client.id);
+  const reasons:string[]=[];
+  if(name&&client.name.trim().toLowerCase().replace(/\s+/g,' ')===name)reasons.push('same name');
+  if(phone.length>=7&&[client.phone,...contacts.map(c=>c.phone)].some(value=>normalizePhone(value)===phone))reasons.push('same phone');
+  if(email&&contacts.some(c=>c.email?.trim().toLowerCase()===email))reasons.push('same email');
+  return reasons.length?[{client,reasons}]:[];
+ });
+}
