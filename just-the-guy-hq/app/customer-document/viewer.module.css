@@ -94,3 +94,8 @@
 @media(max-width:540px){.signPanel{padding:13px}.signProgress>div{padding:8px;font-size:11px}.signProgress small{font-size:10px}.signDetails{font-size:12px}.signReceipt dl{font-size:11px}}
 .packetContract{white-space:pre-wrap;font-size:14px;line-height:1.65;padding:13px 0;border-block:1px solid #e5e7eb;margin:12px 0;overflow-wrap:anywhere}
 .signRecordActions{display:flex;gap:9px;flex-wrap:wrap}.signRecordActions .approve{border:0;border-radius:5px;padding:10px 15px;font-weight:650}
+.signProgress[data-special=true]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.signPanel h4{font-size:14px;margin:14px 0 4px;color:#253a50}
+.status[data-status=special_order_pending]{background:#edf6ee;color:#246b42}
+.status[data-status=special_order_declined]{background:#faf0eb;color:#8b4130}
+@media(max-width:540px){.signProgress[data-special=true]{grid-template-columns:1fr}.signProgress[data-special=true]>div{padding:9px}}

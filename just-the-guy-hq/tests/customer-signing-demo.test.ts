@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {demoSignatureReady,demoSigningReducer,initialDemoSigningState,readDemoSigningPacket,restoreDemoSigningReceipt} from '../lib/customer-signing-demo.ts';
+import {demoSignatureReady,demoSigningReducer,initialDemoSigningState,createDemoSigningState,readDemoSigningPacket,restoreDemoSigningReceipt,demoAgreementRecord,specialOrderPolicyText} from '../lib/customer-signing-demo.ts';
 import {exampleCustomerDocument} from '../lib/customer-document.ts';
 const attempt={type:'sign' as const,name:'Sample Customer',sampleName:'Sample Customer',recordsConsent:true,signatureConsent:true,documentNumber:'DEMO-001',signedAt:'2026-12-18T22:00:00.000Z'};
 test('electronic-record consent, typed sample name, and explicit signing intent are each required',()=>{
@@ -28,7 +28,7 @@ test('declining the separate contract retains the demo scope receipt without con
  const signed=demoSigningReducer(demoSigningReducer(initialDemoSigningState,{type:'start'}),attempt);
  const declined=demoSigningReducer(signed,{type:'decline'});
  assert.equal(declined.phase,'contract-declined');assert.ok(declined.estimate);assert.equal(declined.contract,null);
- assert.equal(demoSigningReducer(declined,{type:'reset'}),initialDemoSigningState);
+ assert.deepEqual(demoSigningReducer(declined,{type:'reset'}),initialDemoSigningState);
  assert.equal(demoSigningReducer(initialDemoSigningState,{type:'decline'}).phase,'estimate-declined');
 });
 test('demo packet recovery validates exact number, shape and versioned local evidence',()=>{
@@ -40,5 +40,46 @@ test('demo packet recovery validates exact number, shape and versioned local evi
  const estimate=demoSigningReducer(demoSigningReducer(initialDemoSigningState,{type:'start'}),attempt);
  const versioned={packetId:packet.id,estimateId:packet.estimateId,number:packet.number,version:packet.version,...estimate};
  assert.deepEqual(restoreDemoSigningReceipt([versioned],parsed.context,'Sample Customer'),estimate);
- assert.equal(restoreDemoSigningReceipt([{...versioned,version:2}],parsed.context,'Sample Customer'),initialDemoSigningState);
+ assert.deepEqual(restoreDemoSigningReceipt([{...versioned,version:2}],parsed.context,'Sample Customer'),initialDemoSigningState);
+});
+
+test('marked special-order estimates require a distinct signed acknowledgment before contract',()=>{
+ const s=createDemoSigningState(true),begin=demoSigningReducer(s,{type:'start'});
+ const scope=demoSigningReducer(begin,attempt);
+ assert.equal(scope.phase,'special-order-signing');assert.ok(scope.estimate);assert.equal(scope.specialOrder,null);
+ const contractAttempt={...attempt,documentNumber:'CONTRACT-DEMO-001',signedAt:'2026-12-18T22:02:00.000Z'};
+ assert.equal(demoSigningReducer(scope,contractAttempt),scope);
+ const specialAttempt={...attempt,documentNumber:'SPECIAL-ORDER-DEMO-001',signedAt:'2026-12-18T22:01:00.000Z'};
+ assert.equal(demoSigningReducer(scope,{...specialAttempt,recordsConsent:false}),scope);
+ assert.equal(demoSigningReducer(scope,{...specialAttempt,signatureConsent:false}),scope);
+ assert.equal(demoSigningReducer(scope,{...specialAttempt,name:'Different Name'}),scope);
+ const materials=demoSigningReducer(scope,specialAttempt);
+ assert.equal(materials.phase,'contract-signing');assert.equal(materials.specialOrder?.kind,'special-order');
+ const final=demoSigningReducer(materials,contractAttempt);
+ assert.equal(final.phase,'complete');assert.ok(final.estimate&&final.specialOrder&&final.contract);
+ assert.equal(new Set([final.estimate.signedAt,final.specialOrder.signedAt,final.contract.signedAt]).size,3);
+ const declined=demoSigningReducer(scope,{type:'decline'});
+ assert.equal(declined.phase,'special-order-declined');assert.ok(declined.estimate);assert.equal(declined.specialOrder,null);assert.equal(declined.contract,null);
+ assert.deepEqual(demoSigningReducer(declined,{type:'reset'}),s);
+});
+test('special-order details and optional maximum are bound to a versioned demo packet and download',()=>{
+ const scopeSnapshot=exampleCustomerDocument('estimate');
+ const packet={id:'packet-test-special',estimateId:'estimate-special',number:scopeSnapshot.number,version:2,contractText:'Exact illustrative contract',scopeSnapshot,specialOrder:{enabled:true,details:'Custom color and supplier return restriction',maximumAmount:600}};
+ const parsed=readDemoSigningPacket([packet],packet.id);assert.ok(parsed);assert.equal(parsed.context.specialOrder?.maximumAmount,600);
+ assert.equal(readDemoSigningPacket([{...packet,specialOrder:{...packet.specialOrder,maximumAmount:-1}}],packet.id),null);
+ assert.equal(readDemoSigningPacket([{...packet,specialOrder:{...packet.specialOrder,details:''}}],packet.id),null);
+ const s=createDemoSigningState(true),estimate=demoSigningReducer(demoSigningReducer(s,{type:'start'}),attempt);
+ const specialOrder=demoSigningReducer(estimate,{...attempt,documentNumber:'SPECIAL-ORDER-DEMO-001',signedAt:'2026-12-18T22:01:00.000Z'});
+ const final=demoSigningReducer(specialOrder,{...attempt,documentNumber:'CONTRACT-DEMO-001',signedAt:'2026-12-18T22:02:00.000Z'});
+ const receipt={packetId:packet.id,estimateId:packet.estimateId,number:packet.number,version:packet.version,...final};
+ assert.deepEqual(restoreDemoSigningReceipt({[packet.id]:receipt},parsed.context,'Sample Customer'),final);
+ assert.deepEqual(restoreDemoSigningReceipt({[packet.id]:{...receipt,specialOrder:null}},parsed.context,'Sample Customer'),s);
+ const record=demoAgreementRecord(scopeSnapshot,final,parsed.context);
+ assert.match(record,/DOCUMENT 2 — SPECIAL-ORDER MATERIALS ACKNOWLEDGMENT/);assert.match(record,/DOCUMENT 3 — SEPARATE SERVICE CONTRACT/);
+ assert.match(record,/Custom color and supplier return restriction/);assert.match(record,/Disclosed maximum: \$600.00/);assert.ok(record.includes(specialOrderPolicyText));
+ assert.equal((record.match(/Typed signature:/g)||[]).length,3);
+ assert.equal(demoAgreementRecord(scopeSnapshot,estimate,parsed.context),'');
+ const ordinary=demoSigningReducer(demoSigningReducer(demoSigningReducer(initialDemoSigningState,{type:'start'}),attempt),{...attempt,documentNumber:'CONTRACT-DEMO-001'});
+ const ordinaryRecord=demoAgreementRecord(scopeSnapshot,ordinary);
+ assert.equal((ordinaryRecord.match(/Typed signature:/g)||[]).length,2);assert.doesNotMatch(ordinaryRecord,/SPECIAL-ORDER MATERIALS ACKNOWLEDGMENT/);
 });

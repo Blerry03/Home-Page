@@ -3,13 +3,13 @@ import {useState} from 'react';
 import {formatDocumentDate,formatMoney,type CustomerDocument,type IssuedStatus} from '../../lib/customer-document';
 import styles from './viewer.module.css';
 import DemoSigning,{type DemoViewerChoice} from './demo-signing';
-import type {DemoSigningPacketContext,DemoSigningState} from '../../lib/customer-signing-demo';
+import type {DemoSigningPacketContext,DemoSigningState,SpecialOrderAcknowledgment} from '../../lib/customer-signing-demo';
 const statusLabels:Record<IssuedStatus,string>={sent:'Sent',approved:'Approved',declined:'Declined',paid:'Paid'};
-export default function CustomerDocumentView({document,demo=false,packetContext,signingInitialState}:{document:CustomerDocument|null;demo?:boolean;packetContext?:DemoSigningPacketContext;signingInitialState?:DemoSigningState}){
+export default function CustomerDocumentView({document,demo=false,packetContext,signingInitialState,special}:{document:CustomerDocument|null;demo?:boolean;packetContext?:DemoSigningPacketContext;signingInitialState?:DemoSigningState;special?:SpecialOrderAcknowledgment}){
  const [choice,setChoice]=useState<DemoViewerChoice>(null);
  const kind=document?.kind==='invoice'?'Invoice':'Estimate';
  const status=demo&&choice?choice:document?.status;
- const demoStatuses:Record<Exclude<DemoViewerChoice,null>,string>={estimate_signed:'Demo estimate signed · contract pending',approved:'Demo both signed',declined:'Demo estimate declined',contract_declined:'Demo contract declined'};
+ const demoStatuses:Record<Exclude<DemoViewerChoice,null>,string>={estimate_signed:'Demo estimate signed · contract pending',special_order_pending:'Demo estimate signed · materials pending',special_order_declined:'Demo materials acknowledgment declined',approved:'Demo all required documents signed',declined:'Demo estimate declined',contract_declined:'Demo contract declined'};
  const statusText=demo&&choice?demoStatuses[choice]:document?.status?statusLabels[document.status]:'';
  const phone='tel:+15178858953';
  return <main className={styles.root}>
@@ -28,7 +28,7 @@ export default function CustomerDocumentView({document,demo=false,packetContext,
     </section>
     {document.terms&&<details className={styles.terms} open><summary>{demo&&document.kind==='estimate'?'Estimate scope & price agreement':'Terms & Conditions'}</summary><p>{document.terms}</p></details>}
     <section className={styles.nextSteps}>
-      {demo&&document.kind==='estimate'&&<DemoSigning document={document} onStatusChange={setChoice} packetContext={packetContext} initialState={signingInitialState}/>}
+      {demo&&document.kind==='estimate'&&<DemoSigning document={document} onStatusChange={setChoice} packetContext={packetContext} initialState={signingInitialState} special={special}/>}
       {!demo&&document.kind==='estimate'&&<p>To discuss or confirm this estimate, please contact us. This document is read-only.</p>}
       {document.kind==='invoice'&&<p>{demo?'Example invoice. Online payments are not enabled in this preview.':'Questions about your invoice or payment? Contact us directly.'}</p>}
       {!demo&&<a className={styles.contact} href={phone}>Contact Just The Guy</a>}

@@ -4,6 +4,7 @@ import {PDFDocument,StandardFonts,rgb,type PDFImage} from 'pdf-lib';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {billingLineTotals} from './billing-money';
+import {specialOrderNotice} from './special-order';
 const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
 const clean=(v:unknown)=>String(v??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/×/g,'x').replace(/½/g,'1/2').replace(/¼/g,'1/4').replace(/¾/g,'3/4').replace(/[^\x20-\x7e\n]/g,'?');
 
@@ -96,6 +97,7 @@ export async function makeBillingPdf(data:NonNullable<Awaited<ReturnType<typeof 
  amountLine('Total',sum.total,true);
  if(doc.kind==='invoice'&&paid){amountLine('Payments received',paid);amountLine('Balance due',balance,true);}
  y-=8;
+ if(doc.kind==='estimate'&&doc.special_order===true){ensure(50);rule();y-=17;text('Special-order materials - acknowledgment required',40,13,true);text(doc.special_order_details||'',40,11,false,ink,532);if(doc.special_order_max_amount!=null)text('Disclosed maximum: '+money(Number(doc.special_order_max_amount))+' (not an automatic charge)',40,11,true,ink,532);text(specialOrderNotice,40,10,false,muted,532);text('The separate acknowledgment is not signed by viewing this estimate.',40,10,false,muted,532);y-=8;}
  if(doc.contract_terms){ensure(34);rule();y-=17;text('Terms & Conditions',40,13,true);text(doc.contract_terms,40,11,false,muted,532);}
  for(let index=0;index<out.getPageCount();index++){const p=out.getPage(index);p.drawLine({start:{x:40,y:45},end:{x:572,y:45},color:line,thickness:1});p.drawText('JUST THE GUY  |  517-885-8953',{x:40,y:28,size:9,font:regular,color:muted});const n=(index+1)+' / '+out.getPageCount();p.drawText(n,{x:572-regular.widthOfTextAtSize(n,9),y:28,size:9,font:regular,color:muted});}
  return {bytes:Buffer.from(await out.save()),filename:label+'-'+clean(doc.number).replace(/[^\w.-]+/g,'-')+'.pdf',label};

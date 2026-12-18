@@ -262,9 +262,9 @@ export default function Page(){
     setNotice('Draft saved in this browser (demo mode).');
     return id;
    }
-   const {data:id,error:saveError}=await supabase!.rpc('hq_create_billing_draft',{
-    org:orgId,header:{...document,client_id:document.client_id||null},lines:items.map(({id:_temp,...item})=>item),
-   });
+   const {special_order,special_order_details,special_order_max_amount,...draftHeader}=document;
+   const args={org:orgId,header:{...draftHeader,client_id:draftHeader.client_id||null},lines:items.map(({id:_temp,...item})=>item)};
+   const {data:id,error:saveError}=special_order?await supabase!.rpc('hq_create_billing_draft_with_special_order',{...args,enabled:true,details:special_order_details,maximum_amount:special_order_max_amount??null}):await supabase!.rpc('hq_create_billing_draft',args);
    if(saveError||!id)throw new Error(saveError?.message||'Unable to save the draft.');
    await refresh(orgId);
    return id;

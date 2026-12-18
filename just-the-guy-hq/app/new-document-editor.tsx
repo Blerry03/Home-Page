@@ -4,13 +4,15 @@ import { billingLineTotals,validateBillingDates } from '../lib/billing-money';
 import {type BillingSendResult,validBillingEmail} from '../lib/billing-delivery';
 import {RequiredMark,OptionalMark} from './billing-field-marker';
 import PropertyPhotos from './property-photos';
+import SpecialOrderFields from './special-order-fields';
+import {type SpecialOrderDraft,noSpecialOrder,normalizedSpecialOrder,specialOrderError} from '../lib/special-order';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ChevronDown,ChevronRight,Plus,X,Trash2} from 'lucide-react';
 import {createClient} from '@supabase/supabase-js';
 import type {Client,Contact,Property,Job} from '../lib/data';
 
 export type DraftItem={id:string;item_name:string;description:string;quantity:number;unit:string;unit_price:number;tax_rate:number;discount_type:'amount'|'percent';discount_value:number;catalog_item_id?:string|null;cost_snapshot?:number|null;measurement_snapshot?:Record<string,unknown>|null};
-export type NewDocumentDraft={client_id:string;new_customer_name?:string;new_customer_phone?:string;new_property_street?:string;new_property_city?:string;new_property_zip?:string;property_id:string|null;job_id:string|null;kind:'estimate'|'invoice';number:string;title:string;amount:number;status:'draft';recipient_contact_id:string|null;recipient_email:string;issue_date:string;due_date:string|null;purchase_order:string|null;contract_terms:string;notes:string;items:DraftItem[]};
+export type NewDocumentDraft={client_id:string;new_customer_name?:string;new_customer_phone?:string;new_property_street?:string;new_property_city?:string;new_property_zip?:string;property_id:string|null;job_id:string|null;kind:'estimate'|'invoice';number:string;title:string;amount:number;status:'draft';recipient_contact_id:string|null;recipient_email:string;issue_date:string;due_date:string|null;purchase_order:string|null;contract_terms:string;notes:string;items:DraftItem[];special_order?:boolean;special_order_details?:string|null;special_order_max_amount?:number|null};
 const money=(n:number)=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const line=billingLineTotals;
@@ -43,6 +45,7 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
  const [items,setItems]=useState<DraftItem[]>([]);const [itemOpen,setItemOpen]=useState(false);const [itemDraft,setItemDraft]=useState<DraftItem>(blank());const [editingId,setEditingId]=useState<string|null>(null);
  const submitting=useRef(false);
  const [sections,setSections]=useState(['customer','details','items']);const [error,setError]=useState('');const [savedDocumentId,setSavedDocumentId]=useState<string|null>(null);const [sentRecipient,setSentRecipient]=useState('');const [sentStatusSaved,setSentStatusSaved]=useState(true);
+ const [specialOrder,setSpecialOrder]=useState<SpecialOrderDraft>(noSpecialOrder);
  const [photoIds,setPhotoIds]=useState<string[]>([]);
  const [simulated,setSimulated]=useState(false);
  useEffect(()=>{setPhotoIds([])},[propertyId,clientId]);
@@ -71,18 +74,18 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
     setPropertyId(saved.propertyId);setPropertyQuery(saved.propertyQuery);setCity(saved.city);setZip(saved.zip);
     setJobId(saved.jobId);setRecipientContact(saved.recipientContact);setEmail(saved.email);setNumber(saved.number);
     setTitle(saved.title);setIssued(saved.issued);setDue(saved.due);setPo(saved.po);
-    setTerms(saved.terms);setNotes(saved.notes);setItems(saved.items);
+    setTerms(saved.terms);setNotes(saved.notes);setItems(saved.items);if(kind==='estimate'&&saved.specialOrder&&typeof saved.specialOrder.details==='string')setSpecialOrder(saved.specialOrder);
    }
   }catch{/* Storage may be unavailable. The editor still works. */}
   setDraftReady(true);
- },[draftKey]);
+ },[draftKey,kind]);
  useEffect(()=>{
   if(!draftReady||savedDocumentId)return;
   try{
-   localStorage.setItem(draftKey,JSON.stringify({clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items}));
+   localStorage.setItem(draftKey,JSON.stringify({clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items,specialOrder}));
    setAutosaved(true);
   }catch{setAutosaved(false);}
- },[draftReady,draftKey,savedDocumentId,clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items]);
+ },[draftReady,draftKey,savedDocumentId,clientId,customerQuery,phone,propertyId,propertyQuery,city,zip,jobId,recipientContact,email,number,title,issued,due,po,terms,notes,items,specialOrder]);
  const duplicateMatches=!clientId?matchingCustomers({clients,contacts,properties,jobs,documents:[]},{name:customerQuery,phone,email}):[];
  const customerMatches=customerQuery.trim()?clients.filter(c=>c.name.toLowerCase().includes(customerQuery.trim().toLowerCase())).slice(0,8):[];
  const propertyMatches=properties.filter(p=>p.client_id===clientId&&
@@ -107,7 +110,8 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
   if(!items.length){setError('Add at least one line item before saving.');return null;}
   const invalidDate=validateBillingDates(issued,due);if(invalidDate){setError(invalidDate);return null;}
   if((forSend||email.trim())&&!validBillingEmail(email)){setError('Enter a valid recipient email.');return null;}
-  return {client_id:clientId,...(newCustomer?{new_customer_name:customerQuery.trim(),new_customer_phone:phone.trim()}:{}),...(newProperty?{new_property_street:propertyQuery.trim(),new_property_city:city.trim(),new_property_zip:zip.trim()}:{}),property_id:propertyId||null,job_id:jobId||null,kind,number:number.trim(),title:title.trim()||items[0].item_name,amount:Math.round(totals.total*100)/100,status:'draft',recipient_contact_id:recipientContact||null,recipient_email:email.trim(),issue_date:issued,due_date:due||null,purchase_order:po.trim()||null,contract_terms:terms,notes,items};
+  const special=kind==='estimate'?normalizedSpecialOrder(specialOrder):noSpecialOrder;const materialsError=specialOrderError(special);if(materialsError){setError(materialsError);return null;}
+  return {...(special.enabled?{special_order:true,special_order_details:special.details,special_order_max_amount:special.maximumAmount}:{}),client_id:clientId,...(newCustomer?{new_customer_name:customerQuery.trim(),new_customer_phone:phone.trim()}:{}),...(newProperty?{new_property_street:propertyQuery.trim(),new_property_city:city.trim(),new_property_zip:zip.trim()}:{}),property_id:propertyId||null,job_id:jobId||null,kind,number:number.trim(),title:title.trim()||items[0].item_name,amount:Math.round(totals.total*100)/100,status:'draft',recipient_contact_id:recipientContact||null,recipient_email:email.trim(),issue_date:issued,due_date:due||null,purchase_order:po.trim()||null,contract_terms:terms,notes,items};
  }
  function clearLocalDraft(){try{localStorage.removeItem(draftKey);}catch{/* The server has the saved copy. */}}
  async function save(e:React.FormEvent){
@@ -121,6 +125,7 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
  async function sendDraft(){
   if(savedDocumentId||saving||sentRecipient||submitting.current)return;
   const draft=buildDraft(true);if(!draft)return;
+  if(draft.special_order){submitting.current=true;try{const id=await onSave(draft);clearLocalDraft();onSaved(id);}catch(e){setError(e instanceof Error?e.message:'Unable to prepare the special-order estimate.');}finally{submitting.current=false;}return;}
   if(!window.confirm((workspaceConnected?'Email this ':'Simulate sending this ')+kind+' to '+draft.recipient_email+' for '+money(draft.amount)+(photoIds.length?' with '+photoIds.length+' selected photo(s)':'')+'?'))return;
   submitting.current=true;
   try{
@@ -166,9 +171,10 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
  {section('items','Items & Pricing',`${items.length} item(s) · ${money(totals.total)}`,<><div className="billingTableWrap"><table className="billingTable"><thead><tr><th>Item</th><th>Price</th><th>Quantity</th><th>Total</th><th></th></tr></thead><tbody>{items.map(i=><tr key={i.id}><td><strong>{i.item_name}</strong><small>{i.description}{i.discount_value?` · ${i.discount_type==='percent'?i.discount_value+'%':money(i.discount_value)} discount`:''} · Tax {i.tax_rate}%</small></td><td>{money(i.unit_price)}</td><td>{i.quantity} {i.unit}</td><td>{money(line(i).total)}</td><td><button type="button" className="iconBtn" aria-label={`Edit ${i.item_name}`} onClick={()=>editItem(i)}>✎</button><button type="button" className="iconBtn" aria-label={`Remove ${i.item_name}`} onClick={()=>setItems(p=>p.filter(v=>v.id!==i.id))}><Trash2 size={16}/></button></td></tr>)}{!items.length&&<tr><td className="muted" colSpan={5}>Add a line item to start building the {kind}.</td></tr>}</tbody></table></div><button type="button" className="outline" onClick={()=>editItem()}><Plus size={17}/> Add Item</button><div className="billingTotals"><div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div><div><span>Discounts</span><strong>−{money(totals.discount)}</strong></div><div><span>Tax</span><strong>{money(totals.tax)}</strong></div><div className="billingGrand"><strong>Total amount</strong><strong>{money(totals.total)}</strong></div></div></>)}
  {section('terms','Terms & notes',terms||notes?'Added':'',<><label>{kind==='estimate'?'Estimate scope acceptance terms':'Invoice terms'}<OptionalMark/><textarea rows={4} value={terms} onChange={e=>setTerms(e.target.value)} placeholder={kind==='estimate'?'Specify only the work included in this estimate. Add the separate contract after saving.':'Invoice terms and payment conditions'}/></label><label>Internal notes<OptionalMark/><textarea rows={3} value={notes} onChange={e=>setNotes(e.target.value)}/></label></>)}
  {error&&<div className="error" role="alert">{error}</div>}
+ {kind==='estimate'&&<SpecialOrderFields value={specialOrder} onChange={setSpecialOrder} disabled={saving}/>}
  {kind==='invoice'&&(propertyId?<PropertyPhotos key={propertyId} organizationId={organizationId} propertyId={propertyId} selectedIds={photoIds} onSelectionChange={setPhotoIds}/>:<p className="muted">Invoice photos (optional): select a saved property, or save the invoice first to add photos to its new property.</p>)}
  <p className="muted"><RequiredMark/> Required to send. Recipient email can be left blank on a draft.</p>
- <div className="newDocActions">{autosaved&&<small className="muted">Draft kept on this device</small>}<button type="button" className="outline" onClick={onCancel}>Cancel</button><button type="submit" className="outline" disabled={saving}>{saving?'Saving…':'Save draft'}</button><button type="button" className="primary" disabled={saving} onClick={()=>void sendDraft()}>{saving?'Saving…':workspaceConnected?`Send ${label}`:`Test send ${label}`}</button>{workspaceConnected&&!emailAvailable&&<button className="outline" type="button" onClick={onConnectEmail}>Connect business email</button>}<small className="newDocSendHint">{!workspaceConnected?'Demo only: no real email is sent.':<>A PDF will be sent to <strong>{email||'the recipient email above'}</strong>.{photoIds.length?' Selected photos will be attached.':''}</>}</small></div>
+ <div className="newDocActions">{autosaved&&<small className="muted">Draft kept on this device</small>}<button type="button" className="outline" onClick={onCancel}>Cancel</button><button type="submit" className="outline" disabled={saving}>{saving?'Saving…':'Save draft'}</button><button type="button" className="primary" disabled={saving} onClick={()=>void sendDraft()}>{saving?'Saving…':kind==='estimate'&&specialOrder.enabled?'Save & prepare signing':workspaceConnected?`Send ${label}`:`Test send ${label}`}</button>{workspaceConnected&&!emailAvailable&&<button className="outline" type="button" onClick={onConnectEmail}>Connect business email</button>}<small className="newDocSendHint">{kind==='estimate'&&specialOrder.enabled?'Special-order acknowledgment must be prepared with the estimate before customer delivery. This preview opens the saved estimate; live signing is not enabled.':!workspaceConnected?'Demo only: no real email is sent.':<>A PDF will be sent to <strong>{email||'the recipient email above'}</strong>.{photoIds.length?' Selected photos will be attached.':''}</>}</small></div>
  </form>
  <aside className="hqDraftPreview" aria-label="Draft preview">
   <h4>Draft preview</h4>
