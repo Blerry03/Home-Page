@@ -61,3 +61,5 @@ This is the staged implementation branch `hq-reliability-dec17`. Use the isolate
 | Reliability & security | Scoped reads/writes, linked-record guards, safer billing actions, local tests | Role-separated accounts, RLS and storage verification, audited backups and restore, true multi-user concurrency and monitoring |
 
 No production migration, email, calendar event, payment charge, or real customer record change was performed in this pass.
+
+Job-to-billing continuation: existing job details show linked estimates and invoices, allow opening those documents directly, or prepare a new draft with the saved customer, property, job title and appropriate contact. Draft autosave is scoped to the specific job so a different job does not inherit it. This is a deliberate draft-preparation action, not automatic invoicing; no external message or payment occurs. Verified job relation persisted after reload and newly created document reopened directly from the work order.

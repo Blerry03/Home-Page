@@ -15,7 +15,7 @@ type CatalogPreset={id:string;name:string;description:string|null;category?:stri
 type MeasurementRun={id:string;location:string;length_inches:number;gutter_size:string;gutter_color:string;endcaps:string;notes:string|null};
 const billingDb=process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY):null;
 const blank=():DraftItem=>({id:crypto.randomUUID(),item_name:'',description:'',quantity:1,unit:'each',unit_price:0,tax_rate:0,discount_type:'amount',discount_value:0});
-export default function NewDocumentEditor({kind,clients,contacts,properties,jobs,organizationId,initialClientId='',initialPropertyId='',draftScope,onCancel,onSave,onSend,onSaved,saving,emailAvailable,workspaceConnected}:{kind:'estimate'|'invoice';clients:Client[];contacts:Contact[];properties:Property[];jobs:Job[];organizationId:string;initialClientId?:string;initialPropertyId?:string;draftScope:string;onCancel:()=>void;onSave:(data:NewDocumentDraft)=>Promise<string>;onSend:(id:string)=>Promise<{recipient:string;documentStatusSaved?:boolean}>;onSaved:(id:string)=>void;saving:boolean;emailAvailable:boolean;workspaceConnected:boolean}){
+export default function NewDocumentEditor({kind,clients,contacts,properties,jobs,organizationId,initialClientId='',initialPropertyId='',initialJobId='',draftScope,onCancel,onSave,onSend,onSaved,saving,emailAvailable,workspaceConnected}:{kind:'estimate'|'invoice';clients:Client[];contacts:Contact[];properties:Property[];jobs:Job[];organizationId:string;initialClientId?:string;initialPropertyId?:string;initialJobId?:string;draftScope:string;onCancel:()=>void;onSave:(data:NewDocumentDraft)=>Promise<string>;onSend:(id:string)=>Promise<{recipient:string;documentStatusSaved?:boolean}>;onSaved:(id:string)=>void;saving:boolean;emailAvailable:boolean;workspaceConnected:boolean}){
  const startingProperties=properties.filter(p=>p.client_id===initialClientId);
  const startingProperty=startingProperties.find(p=>p.id===initialPropertyId)||
   (startingProperties.length===1?startingProperties[0]:undefined);
@@ -31,11 +31,12 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
  const [zip,setZip]=useState('');
  const [propertyId,setPropertyId]=useState(()=>startingProperty?.id||'');
  const newProperty=!propertyId&&Boolean(propertyQuery.trim());
- const [jobId,setJobId]=useState('');
+ const startingJob=jobs.find(j=>j.id===initialJobId&&j.client_id===initialClientId);
+ const [jobId,setJobId]=useState(startingJob?.id||'');
  const [recipientContact,setRecipientContact]=useState(()=>startingContact?.id||'');
  const [email,setEmail]=useState(()=>startingContact?.email||'');
  const [number,setNumber]=useState('');
- const [title,setTitle]=useState('');const [issued,setIssued]=useState(today());const [due,setDue]=useState('');const [po,setPo]=useState('');const [terms,setTerms]=useState('');const [notes,setNotes]=useState('');
+ const [title,setTitle]=useState(startingJob?.title||'');const [issued,setIssued]=useState(today());const [due,setDue]=useState('');const [po,setPo]=useState('');const [terms,setTerms]=useState('');const [notes,setNotes]=useState('');
  const [items,setItems]=useState<DraftItem[]>([]);const [itemOpen,setItemOpen]=useState(false);const [itemDraft,setItemDraft]=useState<DraftItem>(blank());const [editingId,setEditingId]=useState<string|null>(null);
  const submitting=useRef(false);
  const [sections,setSections]=useState(['customer','details','items']);const [error,setError]=useState('');const [savedDocumentId,setSavedDocumentId]=useState<string|null>(null);const [sentRecipient,setSentRecipient]=useState('');const [sentStatusSaved,setSentStatusSaved]=useState(true);
@@ -53,7 +54,7 @@ export default function NewDocumentEditor({kind,clients,contacts,properties,jobs
    matchingContacts.find(c=>c.role==='primary')||matchingContacts[0];
   setRecipientContact(contact?.id||'');setEmail(contact?.email||'');
  }
- const draftKey=`jtg-billing-draft-v1:${draftScope}:${kind}:${initialClientId}:${initialPropertyId}`;
+ const draftKey=`jtg-billing-draft-v1:${draftScope}:${kind}:${initialClientId}:${initialPropertyId}${initialJobId?':job:'+initialJobId:''}`;
  const [draftReady,setDraftReady]=useState(false);
  const [autosaved,setAutosaved]=useState(false);
  useEffect(()=>{
