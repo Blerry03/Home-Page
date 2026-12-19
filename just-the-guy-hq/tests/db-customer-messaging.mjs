@@ -8,7 +8,7 @@ try{
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  grant usage on schema auth to authenticated,anon,service_role;grant execute on function auth.uid() to authenticated,anon,service_role;
  grant usage on schema public to authenticated,anon,service_role;`);
- for(const name of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-customer-messaging-v11.sql']){
+ for(const name of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-customer-messaging-v11.sql','upgrade-customer-sms-v13.sql']){
   await db.exec(fs.readFileSync(new URL(name,root),'utf8').replace('create extension if not exists pgcrypto;',''));
  }
  const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',staff='33333333-3333-4333-8333-333333333333',org='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',otherOrg='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',client='cccccccc-cccc-4ccc-8ccc-cccccccccccc',otherClient='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -46,5 +46,19 @@ try{
  await assert.rejects(db.query("insert into customer_messages(organization_id,client_id,kind,body,provider_message_id) values($1,$2,'inbound','Duplicate callback','fixture-provider-1')",[org,client]),/duplicate key/);
  await role('authenticated',staff);
  assert.equal((await db.query("select * from customer_messages where client_id=$1 and kind='inbound'",[client])).rows.length,1);
+ await assert.rejects(db.query('select hq_sms_customer_match($1,$2)',[org,'5175550123']),/permission denied/);
+ await assert.rejects(db.query('select * from customer_sms_opt_outs'),/permission denied/);
+ await db.exec('reset role');await db.query("update clients set phone='(517) 555-0123' where id=$1",[client]);
+ await role('service_role');
+ const match=(await db.query('select hq_sms_customer_match($1,$2) id',[org,'5175550123'])).rows[0].id;
+ assert.equal(match,client);assert.equal((await db.query('select hq_sms_customer_match($1,$2) id',[otherOrg,'5175550123'])).rows[0].id,null);
+ const attemptParams=[org,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',client,staff,'+15175550123'];
+ const attempt='insert into customer_sms_attempts(organization_id,request_id,client_id,actor_id,recipient) values($1,$2,$3,$4,$5)';
+ await db.query(attempt,attemptParams);await assert.rejects(db.query(attempt,attemptParams),/duplicate key/);
+ await db.query('insert into customer_sms_opt_outs(organization_id,phone) values($1,$2)',[org,'+15175550123']);
+ assert.equal((await db.query('select phone from customer_sms_opt_outs where organization_id=$1',[org])).rows.length,1);
+ await role('authenticated',staff);await assert.rejects(db.query('select * from customer_sms_attempts'),/permission denied/);
+ await db.exec('reset role');await db.query("insert into clients(organization_id,name,phone) values($1,'Duplicate number','1-517-555-0123')",[org]);
+ await role('service_role');assert.equal((await db.query('select hq_sms_customer_match($1,$2) id',[org,'5175550123'])).rows[0].id,null);
  console.log('PASS workspace owner/admin shared history and private drafts/notes, cross-tenant denial, no spoofed sender/time/provider delivery, immutable records and provider callback dedupe foundation');
 }finally{await db.close()}

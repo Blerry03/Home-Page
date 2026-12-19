@@ -15,7 +15,8 @@
     "next": "^15.3.0",
     "pdf-lib": "^1.17.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "twilio": "6.4.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

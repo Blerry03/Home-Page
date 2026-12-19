@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createClient} from '@supabase/supabase-js';
 import {ArrowLeft,MessageCircle,Search,Send,StickyNote,LockKeyhole,RefreshCw,Phone,Archive,UserPlus,X,PenLine,Star} from 'lucide-react';
+import {usSmsPhone,manualSmsBody} from '../lib/customer-sms';
 import {type Client} from '../lib/data';
 import {type CustomerMessage,type MessageComposeMode,MAX_MESSAGE_LENGTH,composeMessageKind,createDemoMessage,demoMessageStorageKey,filterMessageClients,messageBodyError,messageKindLabel,readDemoMessages,visibleCustomerMessages,conversationRows,conversationPrefsKey,readConversationPrefs,emptyConversationPrefs,type ConversationPrefs} from '../lib/customer-messaging';
 import styles from './customer-messaging.module.css';
@@ -10,6 +11,14 @@ const fields='id,organization_id,client_id,kind,body,actor_id,created_at';
 const dateLabel=(value:string)=>new Date(value).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 export default function CustomerMessaging({organizationId,clients,initialClientId,viewerUserId,onOpenCustomer,onCreateCustomer}:{organizationId:string;clients:Client[];initialClientId?:string;viewerUserId?:string|null;onOpenCustomer?:(id:string)=>void;onCreateCustomer?:()=>void}){
  const demo=organizationId==='demo';
+ const [sms,setSms]=useState<{enabled:boolean;testOnly?:boolean}>({enabled:false});
+ useEffect(()=>{if(demo||!db)return;let active=true;void (async()=>{
+  try{const {data:{session}}=await db.auth.getSession();if(!session)return;
+   const res=await fetch('/api/messages/send',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'}),data=await res.json();
+   if(active&&data.enabled===true&&data.organizationId===organizationId)setSms({enabled:true,testOnly:data.testOnly===true});
+  }catch{}
+ })();return()=>{active=false};},[demo,organizationId,viewerUserId]);
+
  const [search,setSearch]=useState(''),[selected,setSelected]=useState(initialClientId||''),[mobileThread,setMobileThread]=useState(Boolean(initialClientId)),[demoRows,setDemoRows]=useState<CustomerMessage[]>([]);
  const [composing,setComposing]=useState(false),[recipientSearch,setRecipientSearch]=useState(''),[focusRequest,setFocusRequest]=useState(0);
  const prefKey=conversationPrefsKey(organizationId,viewerUserId);
@@ -31,16 +40,18 @@ export default function CustomerMessaging({organizationId,clients,initialClientI
  const appendDemo=(row:CustomerMessage)=>{const next=[...readDemoMessages(localStorage.getItem(demoMessageStorageKey)),row];localStorage.setItem(demoMessageStorageKey,JSON.stringify(next));setDemoRows(next)};
  return <section className={styles.root} aria-label="Customer messaging">
   <div className={styles.title}><div><span className={styles.eyebrow}>TEAM COMMUNICATIONS</span><h2>Messages</h2><p>One shared conversation per customer, plus private notes for your authorized team.</p></div><span className={styles.privacy}><LockKeyhole size={15}/> Internal workspace</span></div>
-  <div className={styles.notice}>{demo?<><strong>DEMO INBOX — no texts are sent.</strong> Use fictional details only. This preview is stored in this browser and is not shared between coworkers or devices.</>:<><strong>Live texting is not connected.</strong> Authorized HQ owners and admins can read records, save internal notes and prepare unsent drafts after the database upgrade. No outbound text is delivered.</>}</div>
+  <div className={styles.notice}>{demo?<><strong>DEMO INBOX — no texts are sent.</strong> Use fictional details only. This preview is stored in this browser and is not shared between coworkers or devices.</>:sms.enabled?<><strong>{sms.testOnly?'Texting pilot · approved test numbers only.':'Business texting is connected.'}</strong> Send individual replies only to customers who agreed to receive texts.</>:<><strong>Live texting is not connected.</strong> Authorized HQ owners and admins can read records, save internal notes and prepare unsent drafts after the database upgrade. No outbound text is delivered.</>}</div>
   <div className={styles.shell} data-mobile-thread={mobileThread}>
    <aside className={styles.threads} aria-label="Customer conversations"><div className={styles.listHead}><strong>Conversations <span>{eligible.length}</span></strong><button type="button" className={styles.newConversation} onClick={()=>{setMobileThread(false);setComposing(true);setRecipientSearch('')}}><PenLine size={17}/> New conversation</button>{!composing&&<label className={styles.search}><Search size={17}/><input aria-label="Search customer conversations" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or phone"/></label>}</div>
    {composing?<div className={styles.recipientPicker} aria-label="New conversation"><div className={styles.recipientHeading}><div><strong>Start a conversation</strong><p>Choose a customer to message. Existing history stays together.</p></div><button type="button" aria-label="Cancel new conversation" onClick={()=>{setComposing(false);setRecipientSearch('')}}><X size={19}/></button></div><label className={styles.search}><Search size={17}/><input autoFocus aria-label="Search recipients" value={recipientSearch} onChange={e=>setRecipientSearch(e.target.value)} placeholder="Type a name or phone number"/></label><div className={styles.recipients}>{recipients.length?recipients.map(c=><button type="button" key={c.id} className={styles.recipient} onClick={()=>openConversation(c.id,true)}><span className={styles.avatar}>{c.name.trim().slice(0,2).toUpperCase()||'JT'}</span><span className={styles.threadText}><strong>{c.name}</strong><small>{c.phone||'No phone on file'}{demo&&latest(c.id)?' · Existing conversation':''}</small></span><MessageCircle size={16}/></button>):<p className={styles.emptyList}>No matching customers.</p>}</div>{onCreateCustomer&&<button type="button" className={styles.addRecipient} onClick={onCreateCustomer}><UserPlus size={16}/> Add a new customer</button>}</div>:<div className={styles.threadList}>{visible.length?visible.map(({client:c,last,starred,unread})=>{return <div key={c.id} className={styles.threadRow} data-unread={unread}><button type="button" className={styles.thread} aria-label={c.name+(unread?' (unread)':'')} aria-pressed={c.id===selected} onClick={()=>openConversation(c.id)}><span className={styles.avatar}>{c.name.trim().slice(0,2).toUpperCase()||'JT'}</span><span className={styles.threadText}><strong>{c.name}</strong><small>{last?(last.kind==='internal_note'?'Internal note: ':last.kind==='demo_outbound'?'Test reply: ':'')+last.body:c.phone||'Open conversation'}</small></span>{last&&<small className={styles.threadDate}>{dateLabel(last.created_at)}</small>}</button><button type="button" className={styles.star} aria-pressed={starred} aria-label={(starred?'Unstar ':'Star ')+c.name} onClick={()=>updatePrefs(old=>({...old,stars:old.stars.includes(c.id)?old.stars.filter(id=>id!==c.id):[...old.stars,c.id]}))}><Star size={18} fill={starred?'currentColor':'none'}/></button></div>}):<p className={styles.emptyList}>{eligible.length?'No matching conversations.':'Add a customer first to start a conversation.'}</p>}</div>}</aside>
-   {active?<Conversation key={organizationId+'/'+active.id} organizationId={organizationId} customer={active} viewerUserId={viewerUserId} focusRequest={focusRequest} demoRows={visibleCustomerMessages(demoRows,organizationId,active.id)} appendDemo={appendDemo} onBack={()=>setMobileThread(false)} onOpenCustomer={onOpenCustomer?()=>onOpenCustomer(active.id):undefined}/>:<div className={styles.blank}><MessageCircle size={44}/><strong>Choose a customer</strong><p>The customer’s conversation and internal notes will appear here.</p></div>}
+   {active?<Conversation key={organizationId+'/'+active.id} organizationId={organizationId} customer={active} smsEnabled={sms.enabled} viewerUserId={viewerUserId} focusRequest={focusRequest} demoRows={visibleCustomerMessages(demoRows,organizationId,active.id)} appendDemo={appendDemo} onBack={()=>setMobileThread(false)} onOpenCustomer={onOpenCustomer?()=>onOpenCustomer(active.id):undefined}/>:<div className={styles.blank}><MessageCircle size={44}/><strong>Choose a customer</strong><p>The customer’s conversation and internal notes will appear here.</p></div>}
   </div>
  </section>
 }
-function Conversation({organizationId,customer,viewerUserId,focusRequest,demoRows,appendDemo,onBack,onOpenCustomer}:{organizationId:string;customer:Client;viewerUserId?:string|null;focusRequest:number;demoRows:CustomerMessage[];appendDemo:(row:CustomerMessage)=>void;onBack:()=>void;onOpenCustomer?:()=>void}){
+function Conversation({organizationId,customer,smsEnabled,viewerUserId,focusRequest,demoRows,appendDemo,onBack,onOpenCustomer}:{organizationId:string;customer:Client;smsEnabled:boolean;viewerUserId?:string|null;focusRequest:number;demoRows:CustomerMessage[];appendDemo:(row:CustomerMessage)=>void;onBack:()=>void;onOpenCustomer?:()=>void}){
  const demo=organizationId==='demo', [rows,setRows]=useState<CustomerMessage[]>([]),[limit,setLimit]=useState(100),[loaded,setLoaded]=useState(demo),[busy,setBusy]=useState(false),[error,setError]=useState(''),[body,setBody]=useState(''),[mode,setMode]=useState<MessageComposeMode>('reply'),[simulated,setSimulated]=useState(false),[simulateBody,setSimulateBody]=useState('');
+ const [recipientConsent,setRecipientConsent]=useState(false),[sendNotice,setSendNotice]=useState('');
+ const sendAttempt=useRef<{body:string;id:string}|null>(null);
  const composeInput=useRef<HTMLTextAreaElement>(null);
  const lock=useRef(false),request=useRef(0),history=useRef<HTMLDivElement>(null),isAlive=useRef(true),lastMessage=useRef(''),displayRows=demo?demoRows:rows;
  const load=useCallback(async()=>{
@@ -59,9 +70,27 @@ function Conversation({organizationId,customer,viewerUserId,focusRequest,demoRow
  useEffect(()=>{if(focusRequest&&loaded)composeInput.current?.focus({preventScroll:true})},[focusRequest,loaded]);
  async function submit(){
   const invalid=messageBodyError(body);if(invalid){setError(invalid);return}if(!loaded||lock.current)return;
-  lock.current=true;setBusy(true);setError('');
+  const textReply=!demo&&smsEnabled&&mode==='reply';
+  const phone=usSmsPhone(customer.phone);
+  if(textReply){
+   if(!phone||!recipientConsent)return setError('Confirm that the customer agreed to receive texts at the saved phone number.');
+   if(!manualSmsBody(body))return setError('Keep texts to 1,200 characters.');
+   if(!window.confirm('Send this text to '+customer.name+' at '+phone+'?'))return;
+  }
+  lock.current=true;setBusy(true);setError('');setSendNotice('');
   try{
-   if(demo)appendDemo(createDemoMessage(customer.id,body,mode,crypto.randomUUID(),new Date().toISOString()));
+   if(textReply){
+    const {data:{session}}=await db!.auth.getSession();if(!session)throw Error('Sign in again before texting.');
+    const previous=sendAttempt.current;
+    const requestId=previous?.body===body?previous.id:crypto.randomUUID();
+    sendAttempt.current={body,id:requestId};
+    const res=await fetch('/api/messages/send',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({organizationId,clientId:customer.id,expectedPhone:phone,body,requestId,recipientConsent})});
+    const result=await res.json().catch(()=>({}));
+    if(!res.ok||result.accepted!==true)throw Error(result.error||'Text status is unconfirmed. Check before trying again.');
+    if(isAlive.current){setRecipientConsent(false);setSendNotice(result.recorded?'Provider accepted the text; delivery is not confirmed.':'Provider accepted the text, but HQ could not save the record. Check the provider log; do not resend.');}
+    sendAttempt.current=null;
+    if(result.recorded)await load();
+   }else if(demo)appendDemo(createDemoMessage(customer.id,body,mode,crypto.randomUUID(),new Date().toISOString()));
    else{
     const {data,error}=await db!.from('customer_messages').insert({organization_id:organizationId,client_id:customer.id,kind:composeMessageKind(mode,false),body:body.trim()}).select(fields).single();
     if(error||!data)throw Error(error?.message||'Could not confirm the saved record; refresh before retrying.');
@@ -81,10 +110,12 @@ function Conversation({organizationId,customer,viewerUserId,focusRequest,demoRow
    {displayRows.map(m=>{const internal=m.kind==='internal_note'||m.kind==='outbound_draft';const incoming=m.kind==='inbound'||m.kind==='demo_inbound';return <article key={m.id} className={styles.message} data-incoming={incoming} data-internal={internal} data-kind={m.kind}><div className={styles.messageMeta}>{internal&&<LockKeyhole size={13}/>}<strong>{messageKindLabel(m.kind)}</strong><time dateTime={m.created_at}>{dateLabel(m.created_at)}</time></div><p>{m.body}</p>{!incoming&&m.actor_id&&<span className={styles.actor}>{demo?'Demo team':m.actor_id===viewerUserId?'Saved by you':'Saved by authorized team member'}</span>}</article>})}
   </div>
   <div className={styles.composer}>{error&&<p role="alert" className={styles.error}>{error}</p>}
-   <div className={styles.modes}><button type="button" aria-pressed={mode==='reply'} onClick={()=>setMode('reply')}><MessageCircle size={16}/> Customer reply</button><button type="button" aria-pressed={mode==='note'} onClick={()=>setMode('note')}><StickyNote size={16}/> Internal note</button></div>
-   <p className={styles.helper}>{mode==='note'?'Only authorized team members can read this note. It is never sent to the customer.':demo?'Test-only message. No customer receives anything.':'Live SMS is disabled. Saving this draft does not send anything.'}</p>
-   <label className={styles.composerLabel}>{mode==='note'?'Write an internal note':demo?'Write a test reply':'Write an unsent reply draft'}<textarea ref={composeInput} value={body} onChange={e=>setBody(e.target.value)} rows={3} maxLength={MAX_MESSAGE_LENGTH} placeholder={mode==='note'?'Add context or handoff details for the team…':'Type your message…'} disabled={!loaded||busy}/></label>
-   <div className={styles.composeActions}><small>{body.length}/{MAX_MESSAGE_LENGTH}</small><button type="button" className={styles.send} disabled={!loaded||busy||!body.trim()} onClick={()=>void submit()}>{mode==='note'?<StickyNote size={16}/>:demo?<Send size={16}/>:<Archive size={16}/>} {mode==='note'?'Save team note':demo?'Send test message':'Save unsent draft'}</button></div>
+   {sendNotice&&<p role="status" className={styles.helper}>{sendNotice}</p>}
+   <div className={styles.modes}><button type="button" aria-pressed={mode==='reply'} onClick={()=>setMode('reply')}><MessageCircle size={16}/> Customer reply</button><button type="button" aria-pressed={mode==='note'} onClick={()=>{setMode('note');setRecipientConsent(false)}}><StickyNote size={16}/> Internal note</button></div>
+   <p className={styles.helper}>{mode==='note'?'Only authorized team members can read this note. It is never sent to the customer.':demo?'Test-only message. No customer receives anything.':smsEnabled?'Reply goes from the configured business texting number.':'Live SMS is disabled. Saving this draft does not send anything.'}</p>
+   <label className={styles.composerLabel}>{mode==='note'?'Write an internal note':demo?'Write a test reply':smsEnabled?'Write a customer text':'Write an unsent reply draft'}<textarea ref={composeInput} value={body} onChange={e=>setBody(e.target.value)} rows={3} maxLength={MAX_MESSAGE_LENGTH} placeholder={mode==='note'?'Add context or handoff details for the team…':'Type your message…'} disabled={!loaded||busy}/></label>
+   {!demo&&smsEnabled&&mode==='reply'&&<label className={styles.helper}><input type="checkbox" checked={recipientConsent} onChange={e=>setRecipientConsent(e.target.checked)}/> {customer.name} agreed to receive these texts at {customer.phone||'their saved phone number'}.</label>}
+   <div className={styles.composeActions}><small>{body.length}/{MAX_MESSAGE_LENGTH}</small><button type="button" className={styles.send} disabled={!loaded||busy||!body.trim()||(!demo&&smsEnabled&&mode==='reply'&&(!recipientConsent||!usSmsPhone(customer.phone)))} onClick={()=>void submit()}>{mode==='note'?<StickyNote size={16}/>:demo||smsEnabled?<Send size={16}/>:<Archive size={16}/>} {mode==='note'?'Save team note':demo?'Send test message':smsEnabled?'Send text':'Save unsent draft'}</button></div>
    {demo&&<><button type="button" className={styles.simulate} onClick={()=>setSimulated(v=>!v)}>{simulated?'Cancel simulated incoming message':'Simulate incoming message'}</button>{simulated&&<div className={styles.simulateBox}><label>Simulated customer message<textarea rows={2} value={simulateBody} maxLength={MAX_MESSAGE_LENGTH} onChange={e=>setSimulateBody(e.target.value)} placeholder="Type a fictional customer reply…"/></label><button type="button" className={styles.send} disabled={!simulateBody.trim()} onClick={simulate}>Add simulated incoming</button></div>}</>}
   </div>
  </div>
