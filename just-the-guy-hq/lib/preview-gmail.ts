@@ -4,7 +4,7 @@ import {renderBillingEmail} from './billing-email-template.ts';
 import {presentCustomerDocument,formatDocumentDate} from './customer-document.ts';
 import {validateBillingDates} from './billing-money.ts';
 import {specialOrderError,specialOrderFromDocument} from './special-order.ts';
-import {defaultContract} from './built-in-contract.ts';
+import {defaultContract,prepareDemoSigningPacket} from './built-in-contract.ts';
 import type {BillingPdfData} from './billing-pdf-render';
 export const previewSender='justtheguyguttersandexterior@gmail.com';
 export const previewScopes='openid email https://www.googleapis.com/auth/gmail.send';
@@ -14,7 +14,7 @@ export async function verifyPreviewSender(token:string,request=fetch){
  const res=await request('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const identity=await res.json().catch(()=>({}));
  if(!res.ok||typeof identity.email!=='string'||identity.email.toLowerCase()!==previewSender||identity.email_verified!==true)throw Error('Choose the verified Just The Guy business Gmail account.');
 }
-export async function preparePreviewMime(data:BillingPdfData,recipient:string,photos:BillingAttachment[]=[]){
+export async function preparePreviewMime(data:BillingPdfData,recipient:string,photos:BillingAttachment[]=[],signing?:{origin:string;storage:Pick<Storage,'getItem'|'setItem'>;estimateId:string}){
  if(!validBillingEmail(recipient))throw Error('Enter a valid recipient email.');
  const {doc,items,payments,client,property}=data;
  if(!doc.issue_date||!items.length||!doc.title.trim()||!client?.name.trim())throw Error('Complete the customer, date, service title and line items first.');
@@ -31,9 +31,17 @@ export async function preparePreviewMime(data:BillingPdfData,recipient:string,ph
   const contract=await renderBillingPdf({doc:{...doc,title:'Sample service agreement',contract_terms:defaultContract(scope),special_order:false},client,property,items:[],payments:[]},logo,true,true);
   attachments.push({filename:'TEST-Service-agreement.pdf',mimeType:'application/pdf',bytes:contract.bytes});
  }
- const email=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client.name,total:scope.total,paid:scope.paid,deadline:formatDocumentDate(scope.deadline),address,photoCount:photos.length,hasLogo:Boolean(logo)});
- const html=email.html.replace(/(<body[^>]*>)/,'$1<div style="background:#fff4ce;color:#513e05;padding:16px;font-weight:bold;text-align:center">'+testNotice+'</div>');
- return makeBillingMime({sender:previewSender,recipient,subject:'[TEST — NOT FOR PAYMENT] '+email.subject,text:testNotice+'\n\n'+email.text,html,inlineLogo:logo,attachments});
+ let viewUrl:string|undefined;
+ if(doc.kind==='estimate'&&signing){
+  const link=new URL('/customer-document',signing.origin);
+  if(link.protocol!=='https:'||link.username||link.password)throw Error('Email signing previews need a secure HTTPS HQ preview.');
+  const packet=prepareDemoSigningPacket(signing.storage,{id:signing.estimateId,number:doc.number,title:doc.title},scope,specialOrderFromDocument(doc),defaultContract(scope));
+  link.searchParams.set('demo','estimate');link.searchParams.set('packet',packet);viewUrl=link.toString();
+ }
+ const signingNote=viewUrl?'Open Review & Sign (Demo) using the same browser profile and HQ preview address you sent from. This is a browser-only signing test.':'';
+ const email=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client.name,total:scope.total,paid:scope.paid,deadline:formatDocumentDate(scope.deadline),address,photoCount:photos.length,hasLogo:Boolean(logo),viewUrl,viewLabel:viewUrl?'Review & Sign (Demo)':undefined});
+ const html=email.html.replace(/(<body[^>]*>)/,'$1<div style="background:#fff4ce;color:#513e05;padding:16px;font-weight:bold;text-align:center">'+testNotice+(signingNote?'<br>'+signingNote:'')+'</div>');
+ return makeBillingMime({sender:previewSender,recipient,subject:'[TEST — NOT FOR PAYMENT] '+email.subject,text:[testNotice,signingNote,email.text].filter(Boolean).join('\n\n'),html,inlineLogo:logo,attachments});
 }
 export class GmailPreviewError extends Error {
  readonly reconnect:boolean; constructor(message:string,reconnect=false){super(message);this.name='GmailPreviewError';this.reconnect=reconnect;}

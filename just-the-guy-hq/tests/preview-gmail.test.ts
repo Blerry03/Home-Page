@@ -30,3 +30,16 @@ test('Gmail API disabled reports verified numeric project and separate reasons',
  assert.match(explainGmailError(403,{error:{errors:[{reason:'domainPolicy'}]}}).message,/account policy/);
  assert.doesNotMatch(explainGmailError(403,{error:{message:'private token',errors:[{reason:'secret token with spaces'}]}}).message,/private token|secret token/);
 });
+test('emailed estimate links to the exact browser-local test packet, without document data in the URL',async()=>{
+ const data={doc:{kind:'estimate' as const,number:'TEST-104',title:'Gutter repair',issue_date:'2026-12-18',amount:100,special_order:true,special_order_details:'Test special order'},items:[{item_name:'Gutter repair',description:'Repair',quantity:1,unit:'each',unit_price:100,tax_rate:0}],payments:[],client:{name:'Sample customer'}};
+ const m=new Map<string,string>();
+ const raw=await preparePreviewMime(data,'sample@example.com',[],{origin:'https://preview.example.com',estimateId:'test-estimate',storage:{getItem:k=>m.get(k)||null,setItem:(k,v)=>{m.set(k,v)}}});
+ const mime=Buffer.from(raw,'base64url').toString();
+ const part= mime.match(/Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/);
+ assert(part);const text=Buffer.from(part[1],'base64').toString();
+ const match=text.match(/https:\/\/preview\.example\.com\/customer-document\?demo=estimate&packet=([0-9a-f-]+)/);
+ assert(match);assert.match(text,/same browser profile/);
+ const packet=JSON.parse(m.get('jtg-demo-signing-packets-v1')||'[]')[0];
+ assert.equal(packet.id,match[1]);assert.equal(packet.scopeSnapshot.number,'TEST-104');assert.equal(packet.scopeSnapshot.total,100);assert.equal(packet.specialOrder.details,'Test special order');assert.match(packet.contractText,/DEMONSTRATION ONLY/);
+ const htmlPart=mime.match(/Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/);assert(htmlPart);assert.match(Buffer.from(htmlPart[1],'base64').toString(),/Review &amp; Sign \(Demo\)/);
+});
