@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {isGoogleClientId,verifyPreviewSender,deliverPreviewMime,preparePreviewMime,previewSender} from '../lib/preview-gmail.ts';
+import {isGoogleClientId,verifyPreviewSender,deliverPreviewMime,preparePreviewMime,previewSender,explainGmailError} from '../lib/preview-gmail.ts';
 test('preview may authorize only a real-format Google OAuth client ID and business identity',async()=>{
  assert(isGoogleClientId('1234567890-example.apps.googleusercontent.com'));assert(!isGoogleClientId('not-a-secret'));
  await assert.rejects(verifyPreviewSender('fake',async()=>Response.json({email:'wrong@example.com',email_verified:true})),/business Gmail/);
@@ -11,7 +11,7 @@ test('Gmail send requires confirmation, preserves recipient and never retries',a
  let calls=0;
  const fake:typeof fetch=async(url,options)=>{calls++;assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');assert.equal((options?.headers as Record<string,string>).Authorization,'Bearer fake');assert.deepEqual(JSON.parse(String(options?.body)),{raw:'example'});return Response.json({id:'provider-message-id'});};
  assert.equal(await deliverPreviewMime('fake','example',fake),'provider-message-id');assert.equal(calls,1);
- await assert.rejects(deliverPreviewMime('fake','example',async()=>Response.json({}, {status:403})),/permission/);
+ await assert.rejects(deliverPreviewMime('fake','example',async()=>Response.json({error:{errors:[{reason:'insufficientPermissions'}]}}, {status:403})),/permission/);
  await assert.rejects(deliverPreviewMime('fake','example',async()=>Response.json({})),/did not confirm/);
 });
 test('sample estimate MIME contains real PDF and separate clearly labeled contract attachment',async()=>{
@@ -20,4 +20,13 @@ test('sample estimate MIME contains real PDF and separate clearly labeled contra
  assert.match(mime,/To: <sample@example.com>/);assert.match(mime,/filename="TEST-Estimate-TEST-100.pdf"/);assert.match(mime,/filename="TEST-Service-agreement.pdf"/);
  assert.match(mime,/Content-Type: application\/pdf/);
  await assert.rejects(preparePreviewMime(data,'invalid'),/valid recipient/);
+});
+
+test('Gmail API disabled reports verified numeric project and separate reasons',()=>{
+ const disabled=explainGmailError(403,{error:{errors:[{reason:'accessNotConfigured'}],details:[{reason:'SERVICE_DISABLED',metadata:{consumer:'projects/1234567890',service:'gmail.googleapis.com'}}]}});
+ assert.match(disabled.message,/not enabled.*project number 1234567890/);assert.equal(disabled.reconnect,true);
+ assert.match(explainGmailError(403,{error:{details:[{reason:'ACCESS_TOKEN_SCOPE_INSUFFICIENT'}]}}).message,/send permission/);
+ assert.match(explainGmailError(403,{error:{errors:[{reason:'rateLimitExceeded'}]}}).message,/limited email sending/);
+ assert.match(explainGmailError(403,{error:{errors:[{reason:'domainPolicy'}]}}).message,/account policy/);
+ assert.doesNotMatch(explainGmailError(403,{error:{message:'private token',errors:[{reason:'secret token with spaces'}]}}).message,/private token|secret token/);
 });
