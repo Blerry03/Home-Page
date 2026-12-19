@@ -336,3 +336,6 @@ body{background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-syste
 .hqCustomerDelete{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:1px solid #f0d7d3;border-radius:8px;background:#fff;color:#a2382c;font-size:12px;font-weight:650;white-space:nowrap}
 .hqCustomerDelete:hover{background:#fff0ed;color:#84251c}
 @media(max-width:480px){.hqCustomerListRow .hqCustomerDelete span{display:none}}
+
+.hqWorkspaceSync{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;margin:0 0 12px;border:1px solid #d9e6ed;border-radius:9px;background:#f3f9fc;font-size:12px;color:#334f67}
+.hqWorkspaceSync>div{display:flex;flex-wrap:wrap;gap:6px 10px}

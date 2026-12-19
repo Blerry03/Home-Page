@@ -26,6 +26,8 @@ import JobFiles from './job-files';
 import CustomerSearch from './crm-customer-search';
 import {initialProperty,initialPropertyError} from '../lib/crm-intake';
 import {checklistKey} from '../lib/job-checklist';
+import {useWorkspaceSync} from './use-workspace-sync';
+import {sharedCoreTables,originalScalarFields} from '../lib/workspace-sync';
 import {customerRemovalBlock} from '../lib/customer-removal';
 import {demoMessageStorageKey,readDemoMessages} from '../lib/customer-messaging';
 import {inquiryStorageKey} from '../lib/website-inquiries';
@@ -71,7 +73,7 @@ export default function Page(){
  const refreshGeneration=useRef(0);
  const demoNewEstimate=useRef<{doc:Document;scope:CustomerDocument;special:SpecialOrderDraft}|null>(null);
  const refresh=useCallback(async (organizationId:string)=>{
-  if(!supabase)return;
+  if(!supabase)return false;
   const generation=++refreshGeneration.current;
   const loadTable=async(table:TableName)=>{
    const pageSize=500;const rows:AnyRecord[]=[];
@@ -83,11 +85,13 @@ export default function Page(){
    }
   };
   try{
-   const [clients,contacts,properties,jobs,documents]=await Promise.all((['clients','contacts','properties','jobs','documents'] as const).map(loadTable));
+   const [clients,contacts,properties,jobs,documents]=await Promise.all(sharedCoreTables.map(loadTable));
    if(generation===refreshGeneration.current)setStore({clients:clients as Client[],contacts:contacts as Contact[],properties:properties as Property[],jobs:jobs as Job[],documents:documents as Document[]});
-  }catch(e){if(generation===refreshGeneration.current)setError(e&&typeof e==='object'&&'message' in e?String(e.message):'Could not refresh workspace records.');}
+   return generation===refreshGeneration.current;
+  }catch(e){if(generation===refreshGeneration.current)setError(e&&typeof e==='object'&&'message' in e?String(e.message):'Could not refresh workspace records.');return false;}
 
  },[]);
+ const workspaceSync=useWorkspaceSync({db:supabase,org:orgId,user:userId,paused:Boolean(modal||busy||statusBusy||creatingDocument||documentInEditor),refresh});
  useEffect(()=>{
   if(!supabase){try{const saved=localStorage.getItem('jtg-hq-demo-v1');setStore(saved?{...emptyStore(),...JSON.parse(saved),documents:JSON.parse(saved).documents||[]}:demoStore());}catch{setStore(demoStore());} setReady(true);return;}
   let active=true;
@@ -202,8 +206,10 @@ export default function Page(){
    return next;
   });setModal(null);setBusy(false);if(modal==='client'&&!editing){if(view==='messages'){navigate('messages');setMessageClientId(id);}else{navigate('clients');setSelectedClient(id);}}if(modal==='document'){setDocumentInEditor(id);setView(form.kind==='invoice'?'invoices':'estimates');setSelectedClient(null);}setNotice('Saved in this browser (demo mode).');return;}
   if(modal==='document'&&editing)delete data.amount;
-  const result=editing?await supabase!.from(table).update(data).eq('organization_id',orgId).eq('id',editing.id).select('id').single():await supabase!.from(table).insert(data).select('id').single();
-  if(result.error){setError(result.error.message);}else{const savedId=editing?.id || (result.data as {id?:string}|null)?.id;const auxiliaryErrors:string[]=[];
+  let update=editing?supabase!.from(table).update(data).eq('organization_id',orgId).eq('id',editing.id):null;
+  if(update&&editing)for(const [field,old] of originalScalarFields(editing as unknown as Record<string,unknown>,data))update=old===null?update.is(field,null):update.eq(field,old);
+  const result=update?await update.select('id').maybeSingle():await supabase!.from(table).insert(data).select('id').single();
+  if(result.error||!result.data){setError(result.error?.message||'Someone changed this record while you were editing. Nothing was overwritten. Copy your changes before closing, then reopen the record to review the latest version.');if(editing)await refresh(orgId);}else{const savedId=editing?.id || (result.data as {id?:string}|null)?.id;const auxiliaryErrors:string[]=[];
    if(modal==='client'&&!editing&&savedId&&form.contact_email?.trim()){
     const {error:contactSaveError}=await supabase!.from('contacts').insert({organization_id:orgId,client_id:savedId,name:form.contact_name?.trim()||String(data.name),email:form.contact_email.trim(),phone:form.phone?.trim()||null,role:'primary'});
     if(contactSaveError)auxiliaryErrors.push('Email contact could not be saved; add it from the customer record.');
@@ -405,6 +411,7 @@ export default function Page(){
  return <div className="appShell">
   <aside className={'sidebar '+(sidebar?'mobileOpen':'')}><div className="brand"><img className="hqSidebarLogo" src="/jtg-email-logo.png" alt="Just The Guy"/><div><strong>Just The Guy <span>HQ</span></strong><small>Gutters & Exteriors</small></div></div><nav aria-label="Main navigation"><button className={view==='dashboard'?'active':''} onClick={()=>navigate('dashboard')}><LayoutDashboard size={19}/> Dashboard</button><button className={view==='messages'?'active':''} onClick={()=>navigate('messages')}><MessageSquare size={19}/> Messages</button><button className={view==='inquiries'?'active':''} onClick={()=>navigate('inquiries')}><Inbox size={19}/> Inquiries</button><button className={view==='calendar'?'active':''} onClick={()=>navigate('calendar')}><CalendarDays size={19}/> Schedule</button><button className={view==='clients'?'active':''} onClick={()=>navigate('clients')}><Users size={19}/> Customers</button><button className={view==='jobs'?'active':''} onClick={()=>navigate('jobs')}><BriefcaseBusiness size={19}/> Jobs</button><button className={view==='estimates'?'active':''} onClick={()=>navigate('estimates')}><FileText size={19}/> Estimates</button>{orgId==='demo'&&<button className={view==='signatures'?'active':''} onClick={()=>navigate('signatures')}><FileSignature size={19}/> Signatures</button>}<button className={view==='invoices'?'active':''} onClick={()=>navigate('invoices')}><Receipt size={19}/> Invoices</button>{orgId==='demo'&&<button className={(view==='notifications'?'active ':'')+'hqNotificationNav'} data-unread={unreadSigning>0} onClick={()=>navigate('notifications')}><Bell size={19}/> Notifications {unreadSigning>0&&<span aria-label={unreadSigning+' unread'} className="hqNotificationBadge">{unreadSigning}</span>}</button>}<button className={['more','materials','hours','measurements','suppliers','payroll','reports','jobmap'].includes(view)?'active':''} onClick={()=>navigate('more')}><MoreHorizontal size={19}/> Tools</button></nav><div className="sidebarFoot"><div className="demoNote">{configured?'● Secure Supabase mode':'● Demo mode — browser storage only'}</div>{configured&&<button className="logout" onClick={()=>supabase?.auth.signOut()}><LogOut size={17}/> Sign out</button>}</div></aside>
   <main className={'main'+(view==='dashboard'?' hqDashboardMain':'')}><header className="topbar"><button className="iconBtn mobileMenu" aria-label="Open menu" onClick={()=>setSidebar(!sidebar)}><Menu/></button><div><h1>{selected?'Customer details':view==='dashboard'?'Dashboard':view==='clients'?'Customers':view==='estimates'?'Estimates':view==='invoices'?'Invoices':view==='materials'?'Materials':view==='hours'?'Employee Hours':view==='calendar'?'Calendar':view==='measurements'?'Measurements':view==='suppliers'?'Supplier Prices':view==='payroll'?'Payroll Tracker':view==='reports'?'Stats & Reports':view==='jobmap'?'Job Map':view==='more'?'Tools':view==='inquiries'?'Website inquiries':view==='messages'?'Customer messages':view==='notifications'?'Notifications':view==='signatures'?'Signatures':'Jobs'}</h1><p>{selected?'Manage contacts, properties and jobs':view==='dashboard'?'Your business at a glance':view==='clients'?'Every customer, property and contact in one place':view==='estimates'?'Quotes and approval contacts':view==='invoices'?'Billing recipients and payment tracking':view==='calendar'?'Customer, service, and location on every scheduled job':view==='more'?'Jobs, estimates, invoices, and additional tools':view==='inquiries'?'New requests from your customer website':view==='messages'?'One place for customer replies and team notes':view==='notifications'?'Review your signing notifications':view==='signatures'?'All your test signing records in one place':'Keep every project moving'}</p></div><div className="topActions"><button className="outline" onClick={()=>openForm('client')}><Plus size={17}/> New customer</button><button className="primary" onClick={()=>newJobOnDate(localToday())}><Plus size={17}/> Schedule work</button></div></header>
+  {configured&&orgId&&<section className="hqWorkspaceSync" aria-label="Shared workspace sync"><div><strong>Shared workspace</strong><span>{workspaceSync.status==='paused'?'Auto-refresh paused while you edit.':workspaceSync.status==='waiting'?'Could not refresh. Showing the last loaded records.':workspaceSync.lastChecked?'Core records checked at '+new Date(workspaceSync.lastChecked).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Checking for shared changes…'}</span></div><button type="button" className="outline" disabled={workspaceSync.status==='paused'} onClick={workspaceSync.refreshNow}>Refresh shared data</button></section>}
   {!configured&&<div className="demoBanner"><strong>DEMO VERSION</strong> — You can add and edit records now. They are stored only in this browser, not secured or backed up. Set up Supabase before entering real customer information.</div>}
   {error&&!modal&&<div className="error">{error}<button onClick={()=>setError('')} aria-label="Dismiss">×</button></div>}{notice&&<div className="success">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss">×</button></div>}
   {!creatingDocument&&!documentInEditor&&!modal&&<GlobalSearch store={store} openCustomer={id=>{navigate('clients');setSelectedClient(id)}} openProperty={p=>{navigate('clients');setSelectedClient(p.client_id);setSelectedProperty(p.id)}} openJob={j=>{navigate('jobs');openForm('job',j)}} openDocument={editDocumentInPlace} actions={[
