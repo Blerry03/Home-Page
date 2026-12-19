@@ -1,0 +1,26 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {exampleCustomerDocument} from '../lib/customer-document.ts';
+import {prepareDemoSigningPacket} from '../lib/built-in-contract.ts';
+import {demoPacketKey,demoReceiptsKey} from '../lib/customer-signing-demo.ts';
+import {readSigningAlerts,completedSigningAlerts,demoSigningReadKey} from '../lib/signing-alerts.ts';
+test('only completed matching packets appear, once, with a persistent read marker',()=>{
+ const m=new Map<string,string>();
+ const store={getItem:(k:string)=>m.get(k)||null,setItem:(k:string,v:string)=>{m.set(k,v);}};
+ const scope=exampleCustomerDocument('estimate'), estimateId='fixture-estimate';
+ const packetId=prepareDemoSigningPacket(store,{id:estimateId,number:scope.number,title:scope.title},scope,{enabled:false,details:'',maximumAmount:null});
+ const time='2026-12-19T05:00:00.000Z';
+ const estimate={kind:'estimate',signedAt:time,name:scope.billTo,documentNumber:scope.number};
+ const contract={...estimate,kind:'contract',documentNumber:'CONTRACT-'+scope.number};
+ const rec={packetId,estimateId,number:scope.number,version:1,estimate,contract:null,phase:'contract-signing'};
+ store.setItem(demoReceiptsKey,JSON.stringify({[packetId]:rec}));
+ assert.deepEqual(readSigningAlerts(store).alerts,[]);
+ store.setItem(demoReceiptsKey,JSON.stringify({[packetId]:{...rec,phase:'complete',contract}}));
+ const alerts=readSigningAlerts(store).alerts;
+ assert.deepEqual(alerts,[{packetId,estimateNumber:scope.number,signer:scope.billTo,completedAt:time,specialOrder:false}]);
+ store.setItem(demoSigningReadKey,JSON.stringify([packetId]));
+ assert.deepEqual(readSigningAlerts(store).read,[packetId]);
+ const packets=JSON.parse(store.getItem(demoPacketKey)||'[]'),receipts=JSON.parse(store.getItem(demoReceiptsKey)||'{}');
+ assert.equal(completedSigningAlerts([...packets,...packets],receipts).length,1);
+ assert.equal(completedSigningAlerts(packets,{[packetId]:{...receipts[packetId],version:8}}).length,0);
+});
