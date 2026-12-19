@@ -1,3 +1,4 @@
+import {previewInvoicePaymentLink,type InvoicePaymentOption} from './invoice-payment-option.ts';
 import {validBillingEmail} from './billing-delivery.ts';
 import {makeBillingMime,type BillingAttachment} from './billing-mime.ts';
 import {renderBillingEmail} from './billing-email-template.ts';
@@ -14,7 +15,7 @@ export async function verifyPreviewSender(token:string,request=fetch){
  const res=await request('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const identity=await res.json().catch(()=>({}));
  if(!res.ok||typeof identity.email!=='string'||identity.email.toLowerCase()!==previewSender||identity.email_verified!==true)throw Error('Choose the verified Just The Guy business Gmail account.');
 }
-export async function preparePreviewMime(data:BillingPdfData,recipient:string,photos:BillingAttachment[]=[],signing?:{origin:string;storage:Pick<Storage,'getItem'|'setItem'>;estimateId:string}){
+export async function preparePreviewMime(data:BillingPdfData,recipient:string,photos:BillingAttachment[]=[],signing?:{origin:string;storage:Pick<Storage,'getItem'|'setItem'>;estimateId:string},payment?:{option:InvoicePaymentOption;origin:string}){
  if(!validBillingEmail(recipient))throw Error('Enter a valid recipient email.');
  const {doc,items,payments,client,property}=data;
  if(!doc.issue_date||!items.length||!doc.title.trim()||!client?.name.trim())throw Error('Complete the customer, date, service title and line items first.');
@@ -38,8 +39,9 @@ export async function preparePreviewMime(data:BillingPdfData,recipient:string,ph
   const packet=prepareDemoSigningPacket(signing.storage,{id:signing.estimateId,number:doc.number,title:doc.title},scope,specialOrderFromDocument(doc),defaultContract(scope));
   link.searchParams.set('demo','estimate');link.searchParams.set('packet',packet);viewUrl=link.toString();
  }
+ const paymentUrl=payment?previewInvoicePaymentLink(doc.kind,scope.balance,payment.option,payment.origin):undefined;
  const signingNote=viewUrl?'Open Review & Sign (Demo) using the same browser profile and HQ preview address you sent from. This is a browser-only signing test.':'';
- const email=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client.name,total:scope.total,paid:scope.paid,deadline:formatDocumentDate(scope.deadline),address,photoCount:photos.length,hasLogo:Boolean(logo),viewUrl,viewLabel:viewUrl?'Review & Sign (Demo)':undefined});
+ const email=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client.name,total:scope.total,paid:scope.paid,deadline:formatDocumentDate(scope.deadline),address,photoCount:photos.length,hasLogo:Boolean(logo),viewUrl:paymentUrl||viewUrl,viewLabel:paymentUrl?'Pay online with Square (Test)':viewUrl?'Review & Sign (Demo)':undefined,invoiceNotice:doc.kind==='invoice'?(paymentUrl?'Online payment is shown for testing only. Do not submit a real payment.':'Billing notice only. No online payment link is included.'):undefined});
  const html=email.html.replace(/(<body[^>]*>)/,'$1<div style="background:#fff4ce;color:#513e05;padding:16px;font-weight:bold;text-align:center">'+testNotice+(signingNote?'<br>'+signingNote:'')+'</div>');
  return makeBillingMime({sender:previewSender,recipient,subject:'[TEST — NOT FOR PAYMENT] '+email.subject,text:[testNotice,signingNote,email.text].filter(Boolean).join('\n\n'),html,inlineLogo:logo,attachments});
 }
