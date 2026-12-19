@@ -1,7 +1,7 @@
 # Website inquiries and customer conversations
 ## Private preview
 - Open **Inquiries** in the desktop sidebar or **Tools → Website inquiries** on a phone. Use only the sample form and fictional data.
-- Open **Messages** from the sidebar, phone tabs, or a customer's record. Use demo messages to test how staff see the same thread. Internal notes are separate from customer replies.
+- Open **Messages** from the sidebar, phone tabs, or a customer's record. Use demo messages to test how staff see the same thread. Internal notes are separate from customer replies. Select **New conversation**, search by customer name or phone, then choose a recipient or add a new customer. Selecting a customer reopens their existing thread without duplicating it; the first explicitly saved message or note starts their history. No message is sent merely by opening a conversation.
 - The preview is not the public website. It does not send real SMS, email, or portal messages. Routine calendar updates remain internal.
 ## Before enabling inquiry intake
 1. Confirm the specific public forms and access to their editor. On the current business contact page the fields are first name, last name, email, phone and message. Confirm the form title and exact field labels in the editor, and keep the existing owner notification active as a fallback.
