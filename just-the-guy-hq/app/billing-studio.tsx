@@ -3,6 +3,8 @@ import {recordDemoBillingSend,sendBillingRequest,validBillingEmail} from '../lib
 import {RequiredMark,OptionalMark} from './billing-field-marker';
 import PropertyPhotos from './property-photos';
 import EstimateAgreements from './estimate-agreements';
+import BillingSendPanel from './billing-send-panel';
+import {prepareDemoSigningPacket} from '../lib/built-in-contract';
 import SpecialOrderFields from './special-order-fields';
 import {type SpecialOrderDraft,specialOrderFromDocument,normalizedSpecialOrder,specialOrderError,specialOrderNotice} from '../lib/special-order';
 import {presentCustomerDocument} from '../lib/customer-document';
@@ -112,7 +114,8 @@ export default function BillingStudio({organizationId,documents,clients,properti
  const [specialOrder,setSpecialOrder]=useState<SpecialOrderDraft>(()=>specialOrderFromDocument(current||{}));
  const savedSpecial=current?specialOrderFromDocument(current):specialOrderFromDocument({});
  const specialDirty=JSON.stringify(normalizedSpecialOrder(specialOrder))!==JSON.stringify(savedSpecial);
- const [openAgreements,setOpenAgreements]=useState(0);
+ const [signingPacketId,setSigningPacketId]=useState('');
+ useEffect(()=>{setSigningPacketId('')},[doc]);
  useEffect(()=>{setSpecialOrder(specialOrderFromDocument(current||{}))},[doc,current?.special_order,current?.special_order_details,current?.special_order_max_amount]);
  const [photoIds,setPhotoIds]=useState<string[]>([]);
  const [recipient,setRecipient]=useState('');
@@ -196,24 +199,31 @@ export default function BillingStudio({organizationId,documents,clients,properti
    await onUpdated(current.id,patch);setMessage('Special-order setting saved. No customer was notified.');
   }catch(e){setError(e instanceof Error?e.message:'Unable to save special-order setting.')}finally{mutationLock.current=false;setBusy(false);}
  }
- function prepareSpecialSigning(){setOpenAgreements(v=>v+1);setTimeout(()=>document.getElementById('hq-estimate-agreements')?.scrollIntoView({behavior:'smooth',block:'start'}),50)}
  const sendLock=useRef(false);
  async function sendDocument(){
   if(sendLock.current||busy||!current||!billingLoaded)return;
   setError('');setMessage('');
-  if(current.kind==='estimate'&&specialDirty)return setError('Save the special-order setting before sending.');
-  if(current.kind==='estimate'&&savedSpecial.enabled){prepareSpecialSigning();return;}
   const address=recipient.trim();
   if(!validBillingEmail(address))return setError('Enter a valid recipient email under Bill To or Prepared For.');
   if(current.status==='void')return setError('A void document cannot be sent.');
   if(!issued||!currentItems.length)return setError('Add an issue date and at least one line item before sending.');
-  if(!window.confirm((demo?'Simulate emailing ':'Email ')+current.number+' to '+address+(photoIds.length?' with '+photoIds.length+' selected photo(s)':'')+'?'+(demo?' No real email will be sent.':' Check Sent mail before retrying uncertain delivery.')))return;
+  const dateError=validateBillingDates(issued,due);if(dateError)return setError(dateError);
+  const materials=normalizedSpecialOrder(specialOrder);
+  if(current.kind==='estimate'){const invalid=specialOrderError(materials);if(invalid)return setError(invalid);if(!demo)return setError('Live signing is not connected. Save your estimate for now; no customer email has been sent.');}
+  if(!window.confirm((demo?'Simulate emailing ':'Email ')+current.number+' to '+address+(photoIds.length?' with '+photoIds.length+' selected photo(s)':'')+(current.kind==='estimate'?' including the separate service contract and signature request':'')+'?'+(demo?' No real email will be sent.':' Check Sent mail before retrying uncertain delivery.')))return;
   sendLock.current=true;setBusy(true);
   try{
    if(demo){
-    if(editable&&address!==current.recipient_email)await onUpdated(current.id,{recipient_email:address,recipient_contact_id:null});
+    const patch:Partial<Document>=editable?{recipient_email:address,...(address!==current.recipient_email?{recipient_contact_id:null}:{}),issue_date:issued,due_date:current.kind==='invoice'?due||null:null,expiration_date:current.kind==='estimate'?due||null:null,purchase_order:po||null,contract_terms:terms,...(current.kind==='estimate'?{special_order:materials.enabled,special_order_details:materials.enabled?materials.details:null,special_order_max_amount:materials.enabled?materials.maximumAmount:null}:{})}:{};
+    const saved={...current,...patch};
+    if(editable)await onUpdated(current.id,patch);
+    if(current.kind==='estimate'){
+     const snapshot=presentCustomerDocument({...saved,status:'sent'},currentItems,received,customer?.name||'',property?[property.address_line1,property.city,property.state,property.postal_code].filter(Boolean).join(', '):'');
+     const packet=prepareDemoSigningPacket(localStorage,saved,snapshot,editable?materials:savedSpecial);
+     setSigningPacketId(packet);
+    }
     recordDemoBillingSend(current.id,address,photoIds);
-    setMessage('Test email complete. No real email was sent.');
+    setMessage(current.kind==='estimate'?'Test email complete with the estimate and separate agreement. No real email was sent.':'Test email complete. No real email was sent.');
     return;
    }
    const {data:{session},error:sessionError}=await db!.auth.getSession();
@@ -233,7 +243,7 @@ export default function BillingStudio({organizationId,documents,clients,properti
   }catch(e){setError(e instanceof Error?e.message:'Unable to send this document.');}
   finally{sendLock.current=false;setBusy(false);}
  }
- return <section className="panel billingV8"><div className="panelHead"><div><h3>Estimate & Invoice Editor</h3><p className="muted">Manage line items, document details, and recorded payments.</p></div>{current&&<div className="cardActions">{current.kind==='estimate'&&current.status==='approved'&&<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={()=>void prepareJob()}>Prepare / open job</button>}{current.kind==='estimate'&&current.status==='approved'&&<button type="button" className="primary" disabled={!billingLoaded||busy||(!currentItems.length&&!documents.some(d=>d.source_estimate_id===current.id))} onClick={()=>void convertToInvoice()}>{busy?'Converting…':(documents.some(d=>d.source_estimate_id===current.id)?'Open related invoice':'Prepare invoice')}</button>}<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={()=>setPrintOpen(true)}>Preview / Print PDF</button>{db&&<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={downloadPdf}>Download PDF</button>}{billingLoaded&&<button type="button" className="primary" disabled={busy||current.status==='void'} onClick={()=>void sendDocument()}>{busy?'Sending…':current.kind==='estimate'&&(savedSpecial.enabled||specialOrder.enabled)?'Prepare signing':demo?'Test send':'Send to customer'}</button>}{!demo&&onConnectEmail&&<button type="button" className="outline" onClick={onConnectEmail}>Connect business email</button>}</div>}</div>
+ return <section className="panel billingV8"><div className="panelHead"><div><h3>Estimate & Invoice Editor</h3><p className="muted">Manage line items, document details, and recorded payments.</p></div>{current&&<div className="cardActions">{current.kind==='estimate'&&current.status==='approved'&&<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={()=>void prepareJob()}>Prepare / open job</button>}{current.kind==='estimate'&&current.status==='approved'&&<button type="button" className="primary" disabled={!billingLoaded||busy||(!currentItems.length&&!documents.some(d=>d.source_estimate_id===current.id))} onClick={()=>void convertToInvoice()}>{busy?'Converting…':(documents.some(d=>d.source_estimate_id===current.id)?'Open related invoice':'Prepare invoice')}</button>}<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={()=>setPrintOpen(true)}>Preview / Print PDF</button>{db&&<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={downloadPdf}>Download PDF</button>}{!demo&&onConnectEmail&&<button type="button" className="outline" onClick={onConnectEmail}>Connect business email</button>}</div>}</div>
  {error&&<div className="error" role="alert">{error}</div>}{message&&<div className="success" role="status">{message}</div>}
  {printOpen&&current&&<div className="billingOverlay"><div className="billingItemModal" role="dialog" aria-modal="true" aria-label="Customer document preview" style={{width:'min(880px, 96vw)',maxWidth:'none'}}>
   <div className="billingItemHead"><h3>Customer document preview</h3><button type="button" className="outline" onClick={()=>setPrintOpen(false)}>Close</button></div>
@@ -251,9 +261,9 @@ export default function BillingStudio({organizationId,documents,clients,properti
  </div>}</div>)}
  {billingLoaded&&<><label style={{display:'flex',alignItems:'center',gap:10,fontWeight:650}}><input type="checkbox" style={{width:'auto'}} checked={current.show_measurements===true} disabled={!editable||busy} onChange={e=>void saveMeasurements(e.target.checked)}/>Show footage, quantities &amp; unit prices on customer document<OptionalMark/></label><p className="muted">{editable?'Leave unchecked for service prices only. Internal measurements and calculations are always saved. Measurements typed into descriptions or terms remain visible.':'Customer display is locked on issued documents.'}</p></>}
  {current.kind==='estimate'&&billingLoaded&&<><SpecialOrderFields value={specialOrder} onChange={setSpecialOrder} disabled={!editable||busy}/>{editable&&specialDirty&&<button type="button" className="outline" disabled={busy} onClick={()=>void saveSpecialOrder()}>Save special-order setting</button>}</>}
- {current.kind==='estimate'&&billingLoaded&&<EstimateAgreements key={current.id} organizationId={organizationId} estimate={current} lineCount={currentItems.length} hasUnsavedChanges={specialDirty||editable&&(issued!==current.issue_date&&Boolean(current.issue_date)||terms!==(current.contract_terms||'')||due!==(current.expiration_date||current.due_date||'')||po!==(current.purchase_order||''))} specialOrder={savedSpecial} forceOpen={openAgreements} scopeSnapshot={presentCustomerDocument({...current,status:'sent',contract_terms:current.contract_terms},currentItems,received,customer?.name||'Example customer',property?[property.address_line1,property.city,property.state,property.postal_code].filter(Boolean).join(', '):'')}/>}
+ {current.kind==='estimate'&&billingLoaded&&<EstimateAgreements key={current.id} organizationId={organizationId} estimate={current} lineCount={currentItems.length} hasUnsavedChanges={specialDirty||editable&&(recipient!==current.recipient_email||issued!==current.issue_date&&Boolean(current.issue_date)||terms!==(current.contract_terms||'')||due!==(current.expiration_date||current.due_date||'')||po!==(current.purchase_order||''))} specialOrder={savedSpecial} scopeSnapshot={presentCustomerDocument({...current,status:'sent',contract_terms:current.contract_terms},currentItems,received,customer?.name||'Example customer',property?[property.address_line1,property.city,property.state,property.postal_code].filter(Boolean).join(', '):'')}/>}
  {current.kind==='invoice'&&property&&<PropertyPhotos key={property.id} organizationId={organizationId} propertyId={property.id} selectedIds={photoIds} onSelectionChange={setPhotoIds}/>}
- <p className="billingFootnote">{db?'Send to customer emails the PDF and any selected invoice photos from the business Gmail account.':'Demo mode: documents and recorded payments are stored only in this browser. No real messages or payments are sent.'}</p>
+ <BillingSendPanel kind={current.kind} recipient={recipient} simulation={demo} busy={busy} disabled={!billingLoaded||current.status==='void'} onSend={()=>void sendDocument()} photoCount={photoIds.length} error={error} feedback={message} signingLink={signingPacketId?'/customer-document?demo=estimate&packet='+encodeURIComponent(signingPacketId):undefined}/>
  </>}
  {itemOpen&&<div className="billingOverlay" onClick={()=>setItemOpen(false)}><div className="billingItemModal" role="dialog" aria-modal="true" aria-label={editing?'Edit item':'Add item'} onClick={e=>e.stopPropagation()}><div className="billingItemHead"><h3>{editing?'Edit Item':'Add Item'}</h3><button type="button" className="iconBtn" aria-label="Close" onClick={()=>setItemOpen(false)}>×</button></div><form onSubmit={submitItem} className="billingItemForm"><label>Choose a saved item<OptionalMark/><select defaultValue="" onChange={e=>pickCatalog(e.target.value)}><option value="">New custom item…</option>{catalog.map(c=><option value={c.id} key={c.id}>{c.name} — {money(Number(c.unit_price))}/{c.unit}</option>)}</select></label><label>Name<RequiredMark/><input required maxLength={140} value={name} onChange={e=>setName(e.target.value)} placeholder="6-inch gutter"/></label><label>Description<OptionalMark/><textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Scope of work, materials and installation notes"/></label><div className="billingGrid"><label>Price (tax excluded)<RequiredMark/><input required type="number" min="0" step="0.01" value={price} onChange={e=>setPrice(e.target.value)}/></label><label>Tax %<OptionalMark/><input type="number" min="0" max="100" step="0.01" value={tax} onChange={e=>setTax(e.target.value)}/></label><label>Quantity<RequiredMark/><input required type="number" min="0.001" step="0.001" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label><label>Unit<OptionalMark/><input value={unit} onChange={e=>setUnit(e.target.value)} placeholder="each / ft"/></label><label>Discount<OptionalMark/><input type="number" min="0" step="0.01" value={discount} onChange={e=>setDiscount(e.target.value)}/></label><label>Discount type<OptionalMark/><select value={discountType} onChange={e=>setDiscountType(e.target.value)}><option value="amount">$ off line item</option><option value="percent">% off line item</option></select></label></div><label className="billingCheck"><input type="checkbox" checked={saveCatalog} onChange={e=>setSaveCatalog(e.target.checked)}/> Save this item to your list for future use</label><div className="billingItemActions"><button type="button" className="outline" onClick={()=>setItemOpen(false)}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':editing?'Save Changes':'Add Item'}</button></div></form></div></div>}
  </section>;

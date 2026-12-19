@@ -1,5 +1,5 @@
 export const validBillingEmail=(value:string)=>/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(value.trim())&&value.trim().length<=254;
-export type BillingSendResult={recipient:string;documentStatusSaved?:boolean;simulated?:boolean};
+export type BillingSendResult={recipient:string;documentStatusSaved?:boolean;simulated?:boolean;signingPacketId?:string};
 export function recordDemoBillingSend(documentId:string,recipient:string,photoIds:string[]):BillingSendResult{
  if(!validBillingEmail(recipient))throw Error('Enter a valid recipient email.');
  // Preview is an isolated simulation. Never send a real message or change the document's live status.

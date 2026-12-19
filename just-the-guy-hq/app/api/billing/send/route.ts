@@ -25,7 +25,7 @@ export async function POST(req:NextRequest){
   if(!data)return failure('This document is not available in your HQ account.',404);
   const {doc,items,payments,client,property}=data;
   if(doc.status==='void')return failure('A void document cannot be emailed.',409);
-  if(doc.kind==='estimate'&&doc.special_order===true)return failure('Prepare the special-order signing packet first. Customer signing is not enabled on this deployment; no email has been sent.',409);
+  if(doc.kind==='estimate')return failure('Live estimate signing is not enabled on this deployment. The estimate and separate service contract must be sent together through a verified signing workflow; no email has been sent.',409);
   const recipient=typeof doc.recipient_email==='string'?doc.recipient_email.trim():'';
   if(!validBillingEmail(recipient))return failure('Add a valid recipient email to this document before sending.',400);
   if(input.expectedRecipient!==recipient)return failure('The saved recipient changed. Open the document, verify the address and try again.',409);

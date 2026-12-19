@@ -16,3 +16,8 @@
 ## Usability shortcuts
 - Use the search bar or Ctrl/Cmd+K to switch directly to a customer, property, work order, invoice or estimate. Search for an action, or focus an empty search to find shortcuts.
 - The dashboard Action center uses actual stored dates and statuses to surface overdue work, unscheduled approved work, unbilled completion, draft documents and dates needing review. These are internal review prompts, not automatic messages, accounting decisions or payment requests.
+
+## Document delivery and built-in service agreement
+- The large blue Send Estimate/Send Invoice button is the final control after the form and preview. Save draft remains a separate, secondary action.
+- An explicit simulated estimate send prepares the existing estimate scope snapshot and built-in service contract together; special orders add their distinct acknowledgment. It reuses identical unsigned demo versions and never alters previous snapshots. New and saved estimates use the same agreement logic. No email is sent in demo.
+- The built-in agreement is an attorney-review preview, not approved legal terms. Live estimate sending is deliberately blocked until the legally reviewed template and verified signature/consent workflow are enabled. Invoice sending remains subject to the existing business Gmail requirements.

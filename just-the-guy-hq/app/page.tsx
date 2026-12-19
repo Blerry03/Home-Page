@@ -16,6 +16,9 @@ import CustomerMessaging from './customer-messaging';
 import WebsiteInquiries from './website-inquiries';
 import {RequiredMark,OptionalMark} from './billing-field-marker';
 import {type BillingSendResult,recordDemoBillingSend,sendBillingRequest} from '../lib/billing-delivery';
+import {presentCustomerDocument,type CustomerDocument} from '../lib/customer-document';
+import {prepareDemoSigningPacket} from '../lib/built-in-contract';
+import {specialOrderFromDocument,type SpecialOrderDraft} from '../lib/special-order';
 import JobFiles from './job-files';
 import CustomerSearch from './crm-customer-search';
 import {initialProperty,initialPropertyError} from '../lib/crm-intake';
@@ -59,6 +62,7 @@ export default function Page(){
  const [statusBusy,setStatusBusy]=useState<string|null>(null);
  const [error,setError] = useState(''); const [notice,setNotice] = useState(''); const [sidebar,setSidebar] = useState(false);
  const refreshGeneration=useRef(0);
+ const demoNewEstimate=useRef<{doc:Document;scope:CustomerDocument;special:SpecialOrderDraft}|null>(null);
  const refresh=useCallback(async (organizationId:string)=>{
   if(!supabase)return;
   const generation=++refreshGeneration.current;
@@ -263,6 +267,11 @@ export default function Page(){
     const key=`jtg-billing-v06-${orgId}`;
     const old=JSON.parse(localStorage.getItem(key)||'{}');
     localStorage.setItem(key,JSON.stringify({...old,items:[...(old.items||[]),...items.map(({id:_temp,...i})=>({...i,id:uid(),organization_id:orgId,document_id:id}))]}));
+    if(saved.kind==='estimate'){
+     const savedCustomer=customer||store.clients.find(c=>c.id===saved.client_id);
+     const savedProperty=property||store.properties.find(p=>p.id===saved.property_id&&p.client_id===saved.client_id);
+     demoNewEstimate.current={doc:saved as Document,scope:presentCustomerDocument({...saved,status:'sent'},items,0,savedCustomer?.name||'',savedProperty?[savedProperty.address_line1,savedProperty.city,savedProperty.state,savedProperty.postal_code].filter(Boolean).join(', '):''),special:specialOrderFromDocument(saved)};
+    }
     setStore(p=>({...p,clients:customer?[...p.clients,customer]:p.clients,contacts:contact?[...p.contacts,contact]:p.contacts,properties:property?[...p.properties,property]:p.properties,documents:[...p.documents,saved as Document]}));
     setNotice('Draft saved in this browser (demo mode).');
     return id;
@@ -306,7 +315,15 @@ export default function Page(){
   setNotice('Work order ready. Choose a date when scheduling is confirmed; no customer message was sent.');
  }
  async function sendNewDocument(documentId:string,recipient:string,photoIds:string[]=[]):Promise<BillingSendResult>{
-  if(!supabase||!configured||orgId==='demo')return recordDemoBillingSend(documentId,recipient,photoIds);
+  if(!supabase||!configured||orgId==='demo'){
+   const packet=demoNewEstimate.current;
+   if(packet?.doc.id===documentId){
+    if(packet.doc.recipient_email!==recipient)throw new Error('The saved recipient changed. Reopen the draft before preparing a new test.');
+    const signingPacketId=prepareDemoSigningPacket(localStorage,packet.doc,packet.scope,packet.special);
+    return {...recordDemoBillingSend(documentId,recipient,photoIds),signingPacketId};
+   }
+   return recordDemoBillingSend(documentId,recipient,photoIds);
+  }
   setBusy(true);setError('');
   try{
    const {data:{session},error:sessionError}=await supabase.auth.getSession();
