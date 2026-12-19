@@ -110,6 +110,10 @@ export default function BillingStudio({organizationId,documents,clients,properti
  const mutationLock=useRef(false);
  const printFrame=useRef<HTMLIFrameElement>(null);
  const [amount,setAmount]=useState('');const [method,setMethod]=useState('check');const [when,setWhen]=useState(today());const [reference,setReference]=useState('');const [terms,setTerms]=useState('');const [issued,setIssued]=useState(today());const [due,setDue]=useState('');const [po,setPo]=useState('');const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
+ const [preparedPdf,setPreparedPdf]=useState<{snapshot:string;file:File;canShare:boolean}|null>(null);
+ const [shareError,setShareError]=useState('');
+ const [shareNote,setShareNote]=useState('');
+ const shareLock=useRef(false);
  const key=`jtg-billing-v06-${organizationId}`;const catalogKey=`jtg-catalog-v08-${organizationId}`;
  const current=documents.find(d=>d.id===doc);const editable=Boolean(current&&current.status==='draft'&&!payments.some(p=>p.document_id===doc));const customer=clients.find(c=>c.id===current?.client_id);const property=properties.find(p=>p.id===current?.property_id);
  const [specialOrder,setSpecialOrder]=useState<SpecialOrderDraft>(()=>specialOrderFromDocument(current||{}));
@@ -169,21 +173,51 @@ export default function BillingStudio({organizationId,documents,clients,properti
  }
  async function addPayment(e:React.FormEvent){e.preventDefault();setError('');if(mutationLock.current||!billingLoaded)return;if(current?.kind!=='invoice')return setError('Payments can only be recorded against invoices.');if(['paid','void'].includes(current.status))return setError('This invoice is already closed.');const a=Number(amount);if(!doc||!Number.isFinite(a)||a<=0)return setError('Enter a positive payment amount.');if(a>remaining+0.005)return setError('Payment cannot be greater than the remaining invoice balance.');if(reference.trim()&&currentPayments.some(p=>p.reference?.trim().toLowerCase()===reference.trim().toLowerCase()))return setError('A payment with this reference is already recorded.');if(!when)return setError('Choose a payment date.');if(!confirm('Record '+money(a)+' as already received? This does not charge the customer.'))return;mutationLock.current=true;setBusy(true);const row={organization_id:organizationId,document_id:doc,amount:a,method,payment_date:when,reference:reference||null,notes:null};try{if(db){const {data,error:e}=await db.from('document_payments').insert(row).select('id').single();if(e||!data)throw new Error(e?.message||'Payment record was not confirmed.');await load();await onUpdated(doc,{})}else{localSave('payments',[...payments,{...row,id:crypto.randomUUID()}]);if(Math.round(a*100)===Math.round(remaining*100))await onUpdated(doc,{status:'paid'});}setAmount('');setReference('');setMessage('Payment recorded. No card charge was performed.')}catch(e){setError(e instanceof Error?e.message:'Unable to record payment')}finally{mutationLock.current=false;setBusy(false)}}
  async function del(table:'items'|'payments',id:string){if(mutationLock.current||!billingLoaded)return;if(table==='items'&&!editable)return setError('This document is locked.');if(table==='payments')return setError('Payment corrections require an audited adjustment.');if(!confirm('Delete this line item?'))return;mutationLock.current=true;setBusy(true);try{if(db){const {data,error:e}=await db.from('document_items').delete().eq('id',id).eq('organization_id',organizationId).eq('document_id',doc).select('id');if(e||!data?.length)throw new Error(e?.message||'The item was not removed.');await load();await onUpdated(doc,{})}else{const next=items.filter(i=>i.id!==id);localSave('items',next);await onUpdated(doc,{amount:billingDocumentTotal(next.filter(i=>i.document_id===doc))});}}catch(e){setError(e instanceof Error?e.message:'Unable to delete')}finally{mutationLock.current=false;setBusy(false)}}
+ const pdfSnapshot=JSON.stringify([current,currentItems,currentPayments,customer?.name,property]);
+ useEffect(()=>{setPreparedPdf(null);setShareError('');setShareNote('');},[pdfSnapshot]);
+ async function loadSavedPdf(document:Document){
+  if(!db)throw new Error('Sign in to prepare a PDF.');
+  const {data:{session}}=await db.auth.getSession();
+  if(!session)throw new Error('Sign in again to prepare this PDF.');
+  const response=await fetch('/api/billing/document?id='+encodeURIComponent(document.id),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
+  if(!response.ok||!response.headers.get('content-type')?.includes('application/pdf'))throw new Error('Could not prepare the PDF. Try Preview / Print PDF instead.');
+  const label=document.kind==='invoice'?'Invoice':'Estimate';
+  return new File([await response.blob()],label+'-'+document.number.replace(/[^\w.-]+/g,'-')+'.pdf',{type:'application/pdf'});
+ }
+ function savePdfFile(file:File){
+  const url=URL.createObjectURL(file);
+  const link=document.createElement('a');
+  link.href=url;link.download=file.name;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
  async function downloadPdf(){
-  if(!current||!db)return;
+  if(!current||!db||busy)return;
   setError('');setBusy(true);
-  try{
-   const {data:{session}}=await db.auth.getSession();
-   if(!session)throw new Error('Sign in again to download this document.');
-   const response=await fetch('/api/billing/document?id='+encodeURIComponent(current.id),{headers:{Authorization:'Bearer '+session.access_token}});
-   if(!response.ok)throw new Error('Could not download the PDF. Try the print preview instead.');
-   const url=URL.createObjectURL(await response.blob());
-   const link=document.createElement('a');
-   const label=current.kind==='invoice'?'Invoice':'Estimate';
-   link.href=url;link.download=label+'-'+current.number.replace(/[^\w.-]+/g,'-')+'.pdf';
-   link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }catch(e){setError(e instanceof Error?e.message:'Unable to download PDF.');}
+  try{savePdfFile(await loadSavedPdf(current))}
+  catch(e){setError(e instanceof Error?e.message:'Unable to download PDF.')}
   finally{setBusy(false);}
+ }
+ async function prepareMobilePdf(){
+  if(!current||!db||busy||!billingLoaded||current.status==='void')return;
+  setShareError('');setShareNote('');setPreparedPdf(null);setBusy(true);
+  try{
+   const file=await loadSavedPdf(current);
+   const canShare=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]});
+   setPreparedPdf({snapshot:pdfSnapshot,file,canShare});
+  }catch(e){setShareError(e instanceof Error?e.message:'Unable to prepare PDF.')}
+  finally{setBusy(false);}
+ }
+ async function openPhoneShare(){
+  if(!preparedPdf||preparedPdf.snapshot!==pdfSnapshot||!preparedPdf.canShare||shareLock.current)return;
+  shareLock.current=true;setShareError('');setShareNote('');
+  try{
+   await navigator.share({files:[preparedPdf.file]});
+   setPreparedPdf(null);
+   setShareNote('HQ does not track whether you sent it from your email app.');
+  }catch(e){
+   if(!(e instanceof DOMException&&e.name==='AbortError'))setShareError('Could not open your share menu. Download the PDF and attach it manually.');
+  }finally{shareLock.current=false;}
  }
  async function saveMeasurements(value:boolean){
   if(!current||!editable||busy||mutationLock.current||!billingLoaded)return;
@@ -266,6 +300,17 @@ export default function BillingStudio({organizationId,documents,clients,properti
  {current.kind==='invoice'&&property&&<PropertyPhotos key={property.id} organizationId={organizationId} propertyId={property.id} selectedIds={photoIds} onSelectionChange={setPhotoIds}/>}
 
  <BillingSendPanel kind={current.kind} recipient={recipient} simulation={demo} busy={busy} disabled={!billingLoaded||current.status==='void'} onSend={()=>void sendDocument()} photoCount={photoIds.length} error={error} feedback={message} signingLink={signingPacketId?'/customer-document?demo=estimate&packet='+encodeURIComponent(signingPacketId):undefined}/>
+ {!demo&&current.status!=='void'&&<section className="billingContractPreview" aria-label="Share a PDF copy">
+  <h3>Share a PDF copy</h3>
+  <p>Open your phone’s share menu and pick Mail or Gmail. Verify the recipient and choose your business email before sending.</p>
+  <p className="muted">Shares the saved PDF only. No e-signature request, payment link, or extra job photos. HQ won’t mark it sent.</p>
+  {shareError&&<p className="billingSendError" role="alert">{shareError}</p>}
+  {shareNote&&<p className="muted" role="status">{shareNote}</p>}
+  {preparedPdf?.snapshot===pdfSnapshot?<div className="cardActions">
+   {preparedPdf.canShare&&<button type="button" className="billingSendPrimary" disabled={busy} onClick={()=>void openPhoneShare()}>Open share menu</button>}
+   <button type="button" className="outline" disabled={busy} onClick={()=>savePdfFile(preparedPdf.file)}>Download PDF instead</button>
+  </div>:<button type="button" className="outline" disabled={!billingLoaded||busy} onClick={()=>void prepareMobilePdf()}>{busy?'Working…':'Prepare PDF to share'}</button>}
+ </section>}
  {demo&&billingLoaded&&current.status!=='void'&&<PreviewGmailSend key={current.id} estimateId={current.id} recipient={recipient} disabled={busy} data={{doc:{...current,issue_date:issued,due_date:current.kind==='invoice'?due:null,expiration_date:current.kind==='estimate'?due:null,purchase_order:po,contract_terms:terms,special_order:current.kind==='estimate'&&specialOrder.enabled,special_order_details:specialOrder.details,special_order_max_amount:specialOrder.maximumAmount},items:currentItems,payments:currentPayments,client:customer,property}} photoIds={photoIds} propertyId={current.property_id}/>}
  </>}
  {itemOpen&&<div className="billingOverlay" onClick={()=>setItemOpen(false)}><div className="billingItemModal" role="dialog" aria-modal="true" aria-label={editing?'Edit item':'Add item'} onClick={e=>e.stopPropagation()}><div className="billingItemHead"><h3>{editing?'Edit Item':'Add Item'}</h3><button type="button" className="iconBtn" aria-label="Close" onClick={()=>setItemOpen(false)}>×</button></div><form onSubmit={submitItem} className="billingItemForm"><label>Choose a saved item<OptionalMark/><select defaultValue="" onChange={e=>pickCatalog(e.target.value)}><option value="">New custom item…</option>{catalog.map(c=><option value={c.id} key={c.id}>{c.name} — {money(Number(c.unit_price))}/{c.unit}</option>)}</select></label><label>Name<RequiredMark/><input required maxLength={140} value={name} onChange={e=>setName(e.target.value)} placeholder="6-inch gutter"/></label><label>Description<OptionalMark/><textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Scope of work, materials and installation notes"/></label><div className="billingGrid"><label>Price (tax excluded)<RequiredMark/><input required type="number" min="0" step="0.01" value={price} onChange={e=>setPrice(e.target.value)}/></label><label>Tax %<OptionalMark/><input type="number" min="0" max="100" step="0.01" value={tax} onChange={e=>setTax(e.target.value)}/></label><label>Quantity<RequiredMark/><input required type="number" min="0.001" step="0.001" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label><label>Unit<OptionalMark/><input value={unit} onChange={e=>setUnit(e.target.value)} placeholder="each / ft"/></label><label>Discount<OptionalMark/><input type="number" min="0" step="0.01" value={discount} onChange={e=>setDiscount(e.target.value)}/></label><label>Discount type<OptionalMark/><select value={discountType} onChange={e=>setDiscountType(e.target.value)}><option value="amount">$ off line item</option><option value="percent">% off line item</option></select></label></div><label className="billingCheck"><input type="checkbox" checked={saveCatalog} onChange={e=>setSaveCatalog(e.target.checked)}/> Save this item to your list for future use</label><div className="billingItemActions"><button type="button" className="outline" onClick={()=>setItemOpen(false)}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':editing?'Save Changes':'Add Item'}</button></div></form></div></div>}
