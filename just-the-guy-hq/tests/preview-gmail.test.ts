@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {isGoogleClientId,verifyPreviewSender,deliverPreviewMime,preparePreviewMime,previewSender} from '../lib/preview-gmail.ts';
+test('preview may authorize only a real-format Google OAuth client ID and business identity',async()=>{
+ assert(isGoogleClientId('1234567890-example.apps.googleusercontent.com'));assert(!isGoogleClientId('not-a-secret'));
+ await assert.rejects(verifyPreviewSender('fake',async()=>Response.json({email:'wrong@example.com',email_verified:true})),/business Gmail/);
+ await assert.rejects(verifyPreviewSender('fake',async()=>Response.json({email:previewSender,email_verified:false})),/business Gmail/);
+ await verifyPreviewSender('fake',async()=>Response.json({email:previewSender,email_verified:true}));
+});
+test('Gmail send requires confirmation, preserves recipient and never retries',async()=>{
+ let calls=0;
+ const fake:typeof fetch=async(url,options)=>{calls++;assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');assert.equal((options?.headers as Record<string,string>).Authorization,'Bearer fake');assert.deepEqual(JSON.parse(String(options?.body)),{raw:'example'});return Response.json({id:'provider-message-id'});};
+ assert.equal(await deliverPreviewMime('fake','example',fake),'provider-message-id');assert.equal(calls,1);
+ await assert.rejects(deliverPreviewMime('fake','example',async()=>Response.json({}, {status:403})),/permission/);
+ await assert.rejects(deliverPreviewMime('fake','example',async()=>Response.json({})),/did not confirm/);
+});
+test('sample estimate MIME contains real PDF and separate clearly labeled contract attachment',async()=>{
+ const data={doc:{kind:'estimate' as const,number:'TEST-100',title:'Gutter repair',issue_date:'2026-12-18',amount:100},items:[{item_name:'Gutter repair',description:'Repair',quantity:1,unit:'each',unit_price:100,tax_rate:0}],payments:[],client:{name:'Sample customer'}};
+ const mime=Buffer.from(await preparePreviewMime(data,'sample@example.com'),'base64url').toString();
+ assert.match(mime,/To: <sample@example.com>/);assert.match(mime,/filename="TEST-Estimate-TEST-100.pdf"/);assert.match(mime,/filename="TEST-Service-agreement.pdf"/);
+ assert.match(mime,/Content-Type: application\/pdf/);
+ await assert.rejects(preparePreviewMime(data,'invalid'),/valid recipient/);
+});
