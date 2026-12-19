@@ -24,6 +24,7 @@ export async function POST(req:NextRequest){
   const data=await loadBillingDocument(db,input.documentId,orgId);
   if(!data)return failure('This document is not available in your HQ account.',404);
   const {doc,items,payments,client,property}=data;
+  if(doc.archived_at)return failure('Restore this document from Deleted records before sending it.',409);
   if(doc.status==='void')return failure('A void document cannot be emailed.',409);
   if(doc.kind==='estimate')return failure('Live estimate signing is not enabled on this deployment. The estimate and separate service contract must be sent together through a verified signing workflow; no email has been sent.',409);
   const recipient=typeof doc.recipient_email==='string'?doc.recipient_email.trim():'';
@@ -73,7 +74,7 @@ export async function POST(req:NextRequest){
   if(typeof sentData.id!=='string')return failure('Gmail did not return a message ID. Check Sent mail before trying again.',502);
   let statusSaved=true;
   if(doc.status==='draft'){
-   try{const {data:updated,error}=await db.from('documents').update({status:'sent'}).eq('id',doc.id).eq('organization_id',orgId).eq('status','draft').select('id').maybeSingle();statusSaved=!error&&Boolean(updated);}
+   try{const {data:updated,error}=await db.from('documents').update({status:'sent'}).eq('id',doc.id).eq('organization_id',orgId).eq('status','draft').is('archived_at',null).select('id').maybeSingle();statusSaved=!error&&Boolean(updated);}
    catch{statusSaved=false;}
   }
   return NextResponse.json({sent:true,recipient,documentStatusSaved:statusSaved,messageId:sentData.id});

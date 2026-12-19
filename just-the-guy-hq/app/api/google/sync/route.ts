@@ -9,7 +9,7 @@ export async function POST(req:NextRequest){
   if(ce||!conn)throw new Error('Connect Google Calendar before syncing');
   const token=await tokenRequest(new URLSearchParams({grant_type:'refresh_token',refresh_token:decrypt(conn.refresh_token_ciphertext)}));
   const [{data:jobs,error:je},{data:clients,error:cl},{data:properties,error:pe},{data:maps,error:me}]=await Promise.all([
-   db.from('jobs').select('id,client_id,property_id,title,scheduled_date,scheduled_start,scheduled_end,notes,status').eq('organization_id',orgId).not('scheduled_date','is',null).order('scheduled_date',{ascending:true}).limit(250),
+   db.from('jobs').select('id,client_id,property_id,title,scheduled_date,scheduled_start,scheduled_end,notes,status').eq('organization_id',orgId).is('archived_at',null).not('scheduled_date','is',null).order('scheduled_date',{ascending:true}).limit(250),
    db.from('clients').select('id,name').eq('organization_id',orgId),
    db.from('properties').select('id,address_line1,city,state').eq('organization_id',orgId),
    db.from('google_calendar_events').select('job_id,google_event_id').eq('organization_id',orgId)

@@ -140,7 +140,7 @@ export default function BillingStudio({organizationId,documents,clients,properti
   setError('');mutationLock.current=true;setBusy(true);
   const row={contract_terms:terms,issue_date:issued,due_date:current.kind==='invoice'?due||null:null,expiration_date:current.kind==='estimate'?due||null:null,purchase_order:po||null};
   try{
-   if(db){const {data,error:e}=await db.from('documents').update(row).eq('id',current.id).eq('organization_id',organizationId).eq('status','draft').select('id').maybeSingle();if(e||!data)throw new Error(e?.message||'This document changed. Refresh before editing.');}
+   if(db){const {data,error:e}=await db.from('documents').update(row).eq('id',current.id).eq('organization_id',organizationId).eq('status','draft').is('archived_at',null).select('id').maybeSingle();if(e||!data)throw new Error(e?.message||'This document changed. Refresh before editing.');}
    await onUpdated(current.id,row);
    setMessage('Document details saved.');
   }catch(e){setError(e instanceof Error?e.message:'Unable to save details')}
@@ -188,7 +188,7 @@ export default function BillingStudio({organizationId,documents,clients,properti
  async function saveMeasurements(value:boolean){
   if(!current||!editable||busy||mutationLock.current||!billingLoaded)return;
   setError('');setMessage('');mutationLock.current=true;setBusy(true);
-  try{const patch={show_measurements:value};if(!demo){const {data,error}=await db!.from('documents').update(patch).eq('id',current.id).eq('organization_id',organizationId).eq('status','draft').select('id').maybeSingle();if(error||!data)throw Error(error?.message||'Draft changed. Reload and try again.');}await onUpdated(current.id,patch);setMessage('Customer document display saved. Internal pricing is unchanged.');}catch(e){setError(e instanceof Error?e.message:'Unable to save display setting.');}finally{mutationLock.current=false;setBusy(false);}
+  try{const patch={show_measurements:value};if(!demo){const {data,error}=await db!.from('documents').update(patch).eq('id',current.id).eq('organization_id',organizationId).eq('status','draft').is('archived_at',null).select('id').maybeSingle();if(error||!data)throw Error(error?.message||'Draft changed. Reload and try again.');}await onUpdated(current.id,patch);setMessage('Customer document display saved. Internal pricing is unchanged.');}catch(e){setError(e instanceof Error?e.message:'Unable to save display setting.');}finally{mutationLock.current=false;setBusy(false);}
  }
  async function saveSpecialOrder(){
   if(!current||current.kind!=='estimate'||!editable||busy||mutationLock.current)return;
@@ -233,7 +233,7 @@ export default function BillingStudio({organizationId,documents,clients,properti
    if(editable&&(address!==current.recipient_email||datesChanged)){
     const dateError=validateBillingDates(issued,due);if(dateError)throw Error(dateError);
     const patch={recipient_email:address,...(address!==current.recipient_email?{recipient_contact_id:null}:{}),issue_date:issued,due_date:current.kind==='invoice'?due||null:null,expiration_date:current.kind==='estimate'?due||null:null,purchase_order:po||null,contract_terms:terms};
-    const {data,error}=await db!.from('documents').update(patch).eq('id',current.id).eq('organization_id',organizationId).eq('status','draft').select('id').maybeSingle();
+    const {data,error}=await db!.from('documents').update(patch).eq('id',current.id).eq('organization_id',organizationId).eq('status','draft').is('archived_at',null).select('id').maybeSingle();
     if(error||!data)throw new Error(error?.message||'Draft changed. Reload before sending.');
     await onUpdated(current.id,patch);
    }

@@ -14,7 +14,7 @@ create table storage.objects(id uuid primary key default gen_random_uuid(),bucke
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated,anon;
 grant select,insert,update,delete on storage.objects to authenticated;`);
-for(const f of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql','upgrade-job-conversion-v3.sql','upgrade-job-checklists-v4.sql','upgrade-job-files-v5.sql'])await run(f);
+for(const f of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql','upgrade-job-conversion-v3.sql','upgrade-job-checklists-v4.sql','upgrade-job-files-v5.sql','migrations/20261219141354_hq_deleted_records.sql'])await run(f);
 const ids={owner:'11111111-1111-4111-8111-111111111111',other:'22222222-2222-4222-8222-222222222222',org:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',otherorg:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',client:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',contact:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'};
 await db.query("insert into auth.users values ($1),($2)",[ids.owner,ids.other]);
 await db.query("insert into organizations(id,name,owner_id) values($1,'Demo',$2),($3,'Other',$4)",[ids.org,ids.owner,ids.otherorg,ids.other]);
@@ -80,5 +80,24 @@ assert.equal((await db.query('select * from documents where organization_id=$1',
 await assert.rejects(db.query("select hq_job_from_estimate($1,$2)",[ids.org,jobEstimate]),/Not authorized/);
 assert.equal((await db.query('select * from job_checklist_items where organization_id=$1',[ids.org])).rows.length,0);
 await assert.rejects(db.query("insert into job_checklist_items(organization_id,job_id,title) values($1,$2,'Foreign task')",[ids.org,work1.id]),/row-level security/);
+// A different workspace cannot move an existing document into or out of Deleted records.
+assert.equal((await db.query("update documents set archived_at=now() where id=$1 returning id",[estimate])).rows.length,0);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids.owner]);
+await db.query("update documents set status='paid' where id=$1",[first.id]);
+await db.query("update jobs set archived_at=now() where id=$1",[work1.id]);
+await db.query("update clients set archived_at=now() where id=$1",[ids.client]);
+await db.query("update documents set archived_at=now() where id in ($1,$2)",[estimate,first.id]);
+assert.equal((await db.query("select count(*)::int n from documents where archived_at is not null and id in ($1,$2)",[estimate,first.id])).rows[0].n,2);
+assert.equal((await db.query("select status from documents where id=$1",[first.id])).rows[0].status,'paid');
+assert.equal((await db.query("select source_estimate_id from documents where id=$1",[first.id])).rows[0].source_estimate_id,estimate);
+assert.equal((await db.query("select count(*)::int n from document_items where document_id=$1",[first.id])).rows[0].n,1);
+assert.equal((await db.query("select count(*)::int n from job_checklist_items where job_id=$1",[work1.id])).rows[0].n,1);
+assert.equal((await db.query("select client_id from jobs where id=$1",[work1.id])).rows[0].client_id,ids.client);
+assert.equal((await db.query("select count(*)::int n from contacts where client_id=$1",[ids.client])).rows[0].n,1);
+await db.query("update clients set archived_at=null where id=$1",[ids.client]);
+await db.query("update jobs set archived_at=null where id=$1",[work1.id]);
+assert.equal((await db.query("update documents set archived_at=null where id in ($1,$2) returning id",[estimate,first.id])).rows.length,2);
+await assert.rejects(db.query("delete from documents where id=$1",[first.id]),/Issued documents cannot be deleted/);
+console.log('PASS: workspace-scoped delete and restore for a customer, job, approved estimate and paid invoice; linked billing and job history retained');
 console.log('PASS: actual PostgreSQL migrations in PGlite, draft rejection, approved conversion, correct billing contact and total, repeat idempotency, expiration, job, checklist and private file policy integrity, cross-tenant denial; no live DB used');
 await db.close();
