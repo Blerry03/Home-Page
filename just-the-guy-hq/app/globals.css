@@ -329,3 +329,10 @@ body{background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-syste
 .sidebar nav button.hqNotificationNav[data-unread=false]{font-weight:400}
 .sidebar nav button.hqNotificationNav[data-unread=true]{font-weight:800}
 .hqNotificationBadge{margin-inline-start:auto;min-width:21px;border-radius:99px;padding:2px 5px;text-align:center;font-size:11px;line-height:1.3;color:#0e3426;background:#b9f2bd}
+
+.hqCustomerListRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid #edf1f4}
+.hqCustomerListRow .customerRow{border-bottom:0;margin:0;min-width:0}
+.hqCustomerListRow .rowMain{min-width:0;overflow-wrap:anywhere}
+.hqCustomerDelete{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:1px solid #f0d7d3;border-radius:8px;background:#fff;color:#a2382c;font-size:12px;font-weight:650;white-space:nowrap}
+.hqCustomerDelete:hover{background:#fff0ed;color:#84251c}
+@media(max-width:480px){.hqCustomerListRow .hqCustomerDelete span{display:none}}
