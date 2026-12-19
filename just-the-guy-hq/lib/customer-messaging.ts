@@ -35,3 +35,24 @@ export function createDemoMessage(clientId:string,body:string,mode:MessageCompos
  if(!id||!clientId||!Number.isFinite(Date.parse(createdAt)))throw Error('Invalid demo message.');
  return {id,organization_id:'demo',client_id:clientId,kind:mode==='simulate'?'demo_inbound':composeMessageKind(mode,true),body:body.trim(),actor_id:mode==='simulate'?null:'demo-office',created_at:createdAt};
 }
+
+export type ConversationPrefs={stars:string[];seen:[string,string][]};
+export const emptyConversationPrefs:ConversationPrefs={stars:[],seen:[]};
+export const conversationPrefsKey=(org:string,userId:string|null|undefined)=>'jtg-hq-inbox-prefs-v1:'+JSON.stringify([org,userId??null]);
+export function readConversationPrefs(raw:string|null):ConversationPrefs{
+ try{
+  const v=JSON.parse(raw||'null');
+  if(!v||typeof v!=='object')return emptyConversationPrefs;
+  return {stars:Array.isArray(v.stars)?[...new Set<string>(v.stars.filter((id:unknown)=>typeof id==='string'))]:[],seen:Array.isArray(v.seen)?Array.from(new Map<string,string>(v.seen.filter((x:unknown)=>Array.isArray(x)&&x.length===2&&x.every(i=>typeof i==='string')))):[]};
+ }catch{return emptyConversationPrefs;}
+}
+export function conversationRows<T extends MessageClient>(clients:T[],messages:CustomerMessage[],org:string,prefs:ConversationPrefs){
+ const seen=new Map(prefs.seen),stars=new Set(prefs.stars);
+ const perClient=new Map<string,{last?:CustomerMessage;inbound?:CustomerMessage}>();
+ const newer=(m:CustomerMessage,old?:CustomerMessage)=>!old||m.created_at>old.created_at||m.created_at===old.created_at&&m.id>old.id;
+ for(const row of messages){if(row.organization_id!==org)continue;const state=perClient.get(row.client_id)||{};if(newer(row,state.last))state.last=row;if((row.kind==='inbound'||row.kind==='demo_inbound')&&newer(row,state.inbound))state.inbound=row;perClient.set(row.client_id,state);}
+ return clients.filter(c=>c.organization_id===org).map(client=>{
+  const {last,inbound}=perClient.get(client.id)||{};
+  return {client,last,inbound,starred:stars.has(client.id),unread:Boolean(inbound&&seen.get(client.id)!==inbound.id)};
+ }).sort((a,b)=>Number(b.starred)-Number(a.starred)||(b.last?.created_at||'').localeCompare(a.last?.created_at||'')||a.client.name.localeCompare(b.client.name)||a.client.id.localeCompare(b.client.id));
+}

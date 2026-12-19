@@ -11,3 +11,12 @@
 
 .newConversation{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px;border:0;border-radius:8px;background:#1762a9;color:#fff;font-size:13px;font-weight:750;min-height:44px}.newConversation:hover{background:#154d84}.recipientPicker{display:grid;gap:12px;padding:14px;min-width:0}.recipientHeading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.recipientHeading strong{font-size:14px}.recipientHeading p{font-size:11px;line-height:1.5;color:#667b8e;margin:5px 0 0}.recipientHeading button{flex:none;border:0;background:transparent;color:#5c768e;padding:6px;border-radius:6px}.recipientHeading button:hover{background:#edf3f8}.recipients{overflow-y:auto;max-height:420px;display:grid;gap:5px}.recipient{display:flex;align-items:center;gap:9px;padding:9px 7px;width:100%;min-width:0;text-align:left;border:1px solid #e4edf3;border-radius:8px;background:white;color:#25445f}.recipient:hover{background:#edf6ff;border-color:#abc9e5}.recipient>svg{flex:none;color:#537da1}.addRecipient{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 8px;border:1px dashed #9bb6cb;border-radius:8px;color:#235b89;background:#f6faff;font-size:12px;font-weight:700;min-height:44px}.addRecipient:hover{background:#eaf4ff}.recipientPicker .search:focus-within{outline:2px solid #8eb8df;outline-offset:1px}
 @media(max-width:760px){.recipientPicker .search input{font-size:16px}.recipients{max-height:350px}.recipient{padding:12px 8px}}
+
+.threadRow{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:stretch;border-bottom:1px solid #edf1f5}
+.threadRow .thread{border-bottom:0}
+.threadRow[data-unread=false] .threadText strong,.threadRow[data-unread=false] .threadText small{font-weight:400}
+.threadRow[data-unread=true] .threadText strong,.threadRow[data-unread=true] .threadText small{font-weight:750;color:#1b304a}
+.star{border:none;background:white;min-width:44px;min-height:44px;color:#566e83;display:grid;place-items:center}
+.star:hover{background:#f4f8fc;color:#8a5700}
+.star[aria-pressed=true]{color:#956100;background:#fff9ea}
+@media(max-width:420px){.threadDate{display:none}}
