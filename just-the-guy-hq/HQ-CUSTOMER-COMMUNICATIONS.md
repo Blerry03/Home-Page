@@ -12,3 +12,7 @@
 1. Decide whether to use the current advertised business number or a dedicated number. Verify messaging eligibility and the carrier's voice-routing and existing-text impact before any switch or number port.
 2. Choose an authorized two-way provider and complete any required US carrier registration and consent/opt-out setup. Restrict the shared inbox to staff with a genuine need for customer communications. Never expose internal notes in customer channels.
 3. Test inbound replies, manual outbound sends, status callbacks, retry/idempotency, opt-outs and cross-workspace access in a provider sandbox. No recurring customer or schedule notices. Turn on real sending only after approval and confirm both directions against a designated test contact.
+
+## Usability shortcuts
+- Use the search bar or Ctrl/Cmd+K to switch directly to a customer, property, work order, invoice or estimate. Search for an action, or focus an empty search to find shortcuts.
+- The dashboard Action center uses actual stored dates and statuses to surface overdue work, unscheduled approved work, unbilled completion, draft documents and dates needing review. These are internal review prompts, not automatic messages, accounting decisions or payment requests.
