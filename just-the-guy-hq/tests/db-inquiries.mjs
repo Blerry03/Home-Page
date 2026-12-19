@@ -15,7 +15,7 @@ create table storage.objects(id uuid primary key default gen_random_uuid(),bucke
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated,anon;
 grant select,insert,update,delete on storage.objects to authenticated;`);
-for(const name of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql','upgrade-job-conversion-v3.sql','upgrade-job-checklists-v4.sql','upgrade-job-files-v5.sql','upgrade-property-photos-v6.sql','upgrade-signing-v7.sql','upgrade-special-order-v8.sql','upgrade-document-display-v9.sql','upgrade-website-inquiries-v10.sql']){
+for(const name of ['schema.sql','upgrade-v0.5.sql','upgrade-v0.6.sql','upgrade-v0.7.sql','upgrade-v0.8.sql','upgrade-phase1-shared-admin.sql','upgrade-phase1-authenticated-grants.sql','upgrade-billing-foundation-v1.sql','upgrade-billing-conversion-v2.sql','upgrade-job-conversion-v3.sql','upgrade-job-checklists-v4.sql','upgrade-job-files-v5.sql','upgrade-property-photos-v6.sql','upgrade-signing-v7.sql','upgrade-special-order-v8.sql','upgrade-document-display-v9.sql','upgrade-website-inquiries-v10.sql','upgrade-inquiry-service-address-v12.sql']){
  await db.exec(fs.readFileSync(new URL(name,root),'utf8').replace('create extension if not exists pgcrypto;',''));
 }
 const ids={owner:'11111111-1111-4111-8111-111111111111',other:'22222222-2222-4222-8222-222222222222',staff:'33333333-3333-4333-8333-333333333333',org:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',otherorg:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',client:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',property:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'};
@@ -85,5 +85,17 @@ await role('authenticated',ids.other);
 assert.equal((await db.query("select * from website_inquiries")).rows.length,0);
 await assert.rejects(db.query("select hq_link_website_inquiry($1,$2,null,true)",[ids.org,newAgain.id]),/Not authorized/);
 await assert.rejects(db.query("select hq_set_website_inquiry_status($1,$2,'closed')",[ids.org,newAgain.id]),/Not authorized/);
+const requiredSql='select hq_ingest_complete_website_inquiry($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) id';
+const complete=[...params.slice(0,2),'event-address',...params.slice(3,7),'123 Sample St, Owosso, MI',...params.slice(7)];
+await assert.rejects(db.query(requiredSql,complete),/permission denied/);
+await role('service_role');
+await assert.rejects(db.query(requiredSql,complete.map((v,i)=>i===5?null:v)),/Email and phone/);
+await assert.rejects(db.query(requiredSql,complete.map((v,i)=>i===6?null:v)),/Email and phone/);
+await assert.rejects(db.query(requiredSql,complete.map((v,i)=>i===7?' ':v)),/address is required/i);
+const adr=await db.query(requiredSql,complete);
+assert.equal((await db.query(requiredSql,complete)).rows[0].id,adr.rows[0].id);
+await assert.rejects(db.query(requiredSql,complete.map((v,i)=>i===7?'Different address':v)),/different service address/);
+assert.equal((await db.query('select service_address from website_inquiries where id=$1',[adr.rows[0].id])).rows[0].service_address,complete[7]);
+assert.equal((await db.query('select service_address from website_inquiries where id=$1',[first.id])).rows[0].service_address,null);
 console.log('PASS: staged v10 server-only intake, exact duplicate/idempotent delivery, payload conflict, normalized matching, ambiguous and missing CRM matches, explicit linked/new customer, repeat conversion duplicate prevention, internal statuses, no auto CRM creation or jobs/documents, tenant isolation; synthetic local fixtures.');
 } finally {await db.close()}

@@ -10,7 +10,7 @@ export async function POST(request:Request,context:{params:Promise<{token:string
  if(!validDudaToken(token,key))return Response.json({error:'Not found.'},{status:404});
  try{
   const {data}=await readInquiryJson(request),mapped=mapDudaPayload(data,formTitle),c=mapped.contact;
-  const {error}=await admin().rpc('hq_ingest_website_inquiry',{org,source:mapped.source,external_id:mapped.externalId,first_name:c.firstName,last_name:c.lastName,email:c.email||null,phone:c.phone||null,message:c.message,submitted_at:c.submittedAt});
+  const {error}=await admin().rpc('hq_ingest_complete_website_inquiry',{org,source:mapped.source,external_id:mapped.externalId,first_name:c.firstName,last_name:c.lastName,email:c.email||null,phone:c.phone||null,service_address:c.serviceAddress,message:c.message,submitted_at:c.submittedAt});
   if(error)return Response.json({error:'Intake temporarily unavailable.'},{status:503});
   return Response.json({accepted:true},{headers:{'Cache-Control':'no-store'}});
  }catch{return Response.json({error:'Invalid submission.'},{status:400});}

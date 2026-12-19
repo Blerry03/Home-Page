@@ -8,18 +8,18 @@ export function mapRelayPayload(body:unknown):ProviderInquiry{
  const data=object(body);
  const externalId=string(data.external_id).trim();
  if(!externalId||externalId.length>160||!/^[a-zA-Z0-9._:@-]+$/.test(externalId))throw Error('A valid provider submission ID is required.');
- const contact=validateInquiryContact({firstName:string(data.first_name),lastName:string(data.last_name),email:string(data.email),phone:string(data.phone),message:string(data.message),submittedAt:string(data.submitted_at)});
+ const contact=validateInquiryContact({firstName:string(data.first_name),lastName:string(data.last_name),email:string(data.email),phone:string(data.phone),serviceAddress:string(data.service_address),message:string(data.description)||string(data.message),submittedAt:string(data.submitted_at)});
  return {source:'website_relay',externalId,contact};
 }
 export function mapDudaPayload(body:unknown,expectedTitle:string):ProviderInquiry{
  const data=object(body);
  if(!expectedTitle||string(data['Form Title']).trim()!==expectedTitle.trim())throw Error('Unknown form.');
  const combined=string(data.Name).trim().split(/\s+/),firstName=string(data['First Name'])||combined.shift()||'',lastName=string(data['Last Name'])||combined.join(' ');
- const contact=validateInquiryContact({firstName,lastName,email:string(data.Email),phone:string(data.Phone),message:string(data.Message),submittedAt:string(data['Submission Date'])});
+ const contact=validateInquiryContact({firstName,lastName,email:string(data.Email),phone:string(data.Phone),serviceAddress:string(data['Service Address']),message:string(data['Description of Work'])||string(data.Message),submittedAt:string(data['Submission Date'])});
  // Duda's documented contact form payload has no immutable provider event ID.
  // Stable payload digest covers timestamp, form and normalized contact fields;
  // exact duplicate callbacks are no-ops, distinct messages remain separate.
- const externalId='sha256:'+createHash('sha256').update(JSON.stringify([expectedTitle.trim(),contact.firstName,contact.lastName,contact.email,contact.phone,contact.message,contact.submittedAt])).digest('hex');
+ const externalId='sha256:'+createHash('sha256').update(JSON.stringify([expectedTitle.trim(),contact.firstName,contact.lastName,contact.email,contact.phone,contact.serviceAddress,contact.message,contact.submittedAt])).digest('hex');
  return {source:'duda_contact',externalId,contact};
 }
 export function validRelaySignature(body:Uint8Array,ts:string,signature:string,secret:string,now=Date.now()){
