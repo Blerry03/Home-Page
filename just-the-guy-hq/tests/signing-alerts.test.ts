@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {exampleCustomerDocument} from '../lib/customer-document.ts';
 import {prepareDemoSigningPacket} from '../lib/built-in-contract.ts';
 import {demoPacketKey,demoReceiptsKey} from '../lib/customer-signing-demo.ts';
-import {readSigningAlerts,completedSigningAlerts,demoSigningReadKey} from '../lib/signing-alerts.ts';
+import {readSigningAlerts,completedSigningAlerts,demoSigningReadKey,demoSigningDismissedKey} from '../lib/signing-alerts.ts';
 test('only completed matching packets appear, once, with a persistent read marker',()=>{
  const m=new Map<string,string>();
  const store={getItem:(k:string)=>m.get(k)||null,setItem:(k:string,v:string)=>{m.set(k,v);}};
@@ -22,5 +22,13 @@ test('only completed matching packets appear, once, with a persistent read marke
  assert.deepEqual(readSigningAlerts(store).read,[packetId]);
  const packets=JSON.parse(store.getItem(demoPacketKey)||'[]'),receipts=JSON.parse(store.getItem(demoReceiptsKey)||'{}');
  assert.equal(completedSigningAlerts([...packets,...packets],receipts).length,1);
+ store.setItem(demoSigningDismissedKey,JSON.stringify([packetId]));
+ const after=readSigningAlerts(store);
+ assert.deepEqual(after.alerts,[]);
+ assert.equal(after.records[0].phase,'complete');
+ assert.equal(after.records[0].signer,scope.billTo);
+ assert.deepEqual(JSON.parse(store.getItem(demoReceiptsKey)||'{}'),receipts);
+ store.setItem(demoSigningDismissedKey,'[]');
+ assert.equal(readSigningAlerts(store).alerts.length,1);
  assert.equal(completedSigningAlerts(packets,{[packetId]:{...receipts[packetId],version:8}}).length,0);
 });

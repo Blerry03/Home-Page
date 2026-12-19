@@ -7,3 +7,11 @@
 .alertRow{text-decoration:none}
 .alertRow[data-unread=false] .rowText strong{font-weight:400}
 .alertRow[data-unread=true] .rowText strong{font-weight:800}
+.dismissibleRow{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:stretch}
+.dismissibleRow .row{min-width:0}
+.dismissAlert{width:44px;display:grid;place-items:center;background:transparent;color:#506980;border:0;border-radius:7px}
+.dismissAlert:hover{background:#fdf1ed;color:#9c412c}
+.dismissStatus{padding:8px 15px;color:#425a70;font-size:12px}
+.dismissStatus button{border:0;background:none;color:#185e9f;font-weight:700;text-decoration:underline;padding:6px}
+.signaturesSearch{margin:0 14px 10px;display:flex;align-items:center;gap:7px;border:1px solid #d0dce6;border-radius:7px;padding:8px 12px;color:#506981}
+.signaturesSearch input{width:100%;min-width:0;border:0;background:transparent;font:inherit;padding:4px}
