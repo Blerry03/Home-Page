@@ -428,7 +428,7 @@ export default function Page(){
   navigate('jobs');setJobFilter('all');openForm('job',job);
   setNotice('Work order ready. Choose a date when scheduling is confirmed; no customer message was sent.');
  }
- async function sendNewDocument(documentId:string,recipient:string,photoIds:string[]=[]):Promise<BillingSendResult>{
+ async function sendNewDocument(documentId:string,recipient:string,photoIds:string[]=[],estimatePdfOnly=false):Promise<BillingSendResult>{
   if(!supabase||!configured||orgId==='demo'){
    const packet=demoNewEstimate.current;
    if(packet?.doc.id===documentId){
@@ -442,7 +442,7 @@ export default function Page(){
   try{
    const {data:{session},error:sessionError}=await supabase.auth.getSession();
    if(sessionError||!session?.access_token)throw new Error('Sign in again before sending this document.');
-   const result=await sendBillingRequest(session.access_token,documentId,recipient,photoIds);
+   const result=await sendBillingRequest(session.access_token,documentId,recipient,photoIds,estimatePdfOnly);
    if(orgId)await refresh(orgId).catch(()=>{});
    return result;
   }finally{setBusy(false)}

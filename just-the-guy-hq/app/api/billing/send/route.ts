@@ -8,6 +8,7 @@ import {validBillingEmail} from '../../../../lib/billing-delivery';
 import {loadBillingDocument,makeBillingPdf} from '../../../../lib/billing-pdf-server';
 import {makeBillingMime,type BillingAttachment} from '../../../../lib/billing-mime';
 import {businessGmailAccess,GmailConnectionError,gmailSettings} from '../../../../lib/business-gmail-server';
+import {canEmailEstimatePdf,estimatePdfDocument,estimatePdfNotice} from '../../../../lib/estimate-pdf-delivery';
 import {loadPropertyPhotoAttachments} from '../../../../lib/property-photos-server';
 
 export const runtime='nodejs';
@@ -28,7 +29,9 @@ export async function POST(req:NextRequest){
   const {doc,items,payments,client,property}=data;
   if(doc.archived_at)return failure('Restore this document from Deleted records before sending it.',409);
   if(doc.status==='void')return failure('A void document cannot be emailed.',409);
-  if(doc.kind==='estimate')return failure('Live estimate signing is not enabled on this deployment. The estimate and separate service contract must be sent together through a verified signing workflow; no email has been sent.',409);
+  const estimate=doc.kind==='estimate';
+  if(estimate&&!canEmailEstimatePdf(dedicatedGmail&&Boolean(gmailSettings()),input.deliveryMode))return failure('Direct estimate email requires the HQ business Gmail connection and PDF-only confirmation. No email was sent.',409);
+  if(!estimate&&input.deliveryMode!==undefined)return failure('This delivery option is only for estimates.',400);
   const recipient=typeof doc.recipient_email==='string'?doc.recipient_email.trim():'';
   if(!validBillingEmail(recipient))return failure('Add a valid recipient email to this document before sending.',400);
   if(input.expectedRecipient!==recipient)return failure('The saved recipient changed. Open the document, verify the address and try again.',409);
@@ -51,7 +54,7 @@ export async function POST(req:NextRequest){
   }
 
   // Render in this server invocation. A protected Vercel preview rejects self-fetches.
-  const pdf=await makeBillingPdf(data);
+  const pdf=await makeBillingPdf(estimate?{...data,doc:estimatePdfDocument(doc)}:data);
   let photos:BillingAttachment[]=[];
   try{if(photoIds.length)photos=await loadPropertyPhotoAttachments(db,orgId,doc.property_id,photoIds);}
   catch(e){return failure(e instanceof Error?e.message:'A selected property photo is unavailable.',422);}
@@ -65,12 +68,12 @@ export async function POST(req:NextRequest){
   // Only enable customer links for an explicitly configured, verified deployment.
   // The private preview must remain protected and must never share another environment's documents.
   let viewUrl:string|undefined;
-  if(process.env.CUSTOMER_DOCUMENT_BASE_URL){
+  if(!estimate&&process.env.CUSTOMER_DOCUMENT_BASE_URL){
    const base=new URL(process.env.CUSTOMER_DOCUMENT_BASE_URL);
    if(base.protocol!=='https:'||base.username||base.password)throw Error('Customer document URL must be a verified HTTPS deployment.');
    const link=new URL('/customer-document',base);link.searchParams.set('id',doc.id);link.searchParams.set('share',createDocumentShareToken(doc.id));viewUrl=link.toString();
   }
-  const {subject,text,html}=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client?.name||'',total,paid,deadline:date,address,photoCount:photos.length,viewUrl,hasLogo:Boolean(logo)});
+  const {subject,text,html}=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client?.name||'',total,paid,deadline:date,address,photoCount:photos.length,viewUrl,hasLogo:Boolean(logo),estimateNotice:estimate?estimatePdfNotice:undefined});
   const raw=makeBillingMime({sender:businessEmail,recipient,subject,text,html,inlineLogo:logo,attachments:[{filename:pdf.filename,mimeType:'application/pdf',bytes:pdf.bytes},...photos]});
   let sent:Response;
   try{sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({raw}),cache:'no-store'});}

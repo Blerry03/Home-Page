@@ -244,8 +244,8 @@ export default function BillingStudio({organizationId,documents,clients,properti
   if(!issued||!currentItems.length)return setError('Add an issue date and at least one line item before sending.');
   const dateError=validateBillingDates(issued,due);if(dateError)return setError(dateError);
   const materials=normalizedSpecialOrder(specialOrder);
-  if(current.kind==='estimate'){const invalid=specialOrderError(materials);if(invalid)return setError(invalid);if(!demo)return setError('Live signing is not connected. Save your estimate for now; no customer email has been sent.');}
-  if(!window.confirm((demo?'Simulate emailing ':'Email ')+current.number+' to '+address+(photoIds.length?' with '+photoIds.length+' selected photo(s)':'')+(current.kind==='estimate'?' including the separate service contract and signature request':'')+'?'+(demo?' No real email will be sent.':' Check Sent mail before retrying uncertain delivery.')))return;
+  if(current.kind==='estimate'){const invalid=specialOrderError(materials);if(invalid)return setError(invalid);if(!demo&&specialDirty)return setError('Save the special-order setting before sending the estimate PDF.');}
+  if(!window.confirm((demo?'Simulate emailing ':'Email ')+current.number+' to '+address+(photoIds.length?' with '+photoIds.length+' selected photo(s)':'')+(current.kind==='estimate'?(demo?' including the separate service contract and signature request':' as a PDF only, without the separate contract or a signature request'):'')+'?'+(demo?' No real email will be sent.':' Check Sent mail before retrying uncertain delivery.')))return;
   sendLock.current=true;setBusy(true);
   try{
    if(demo){
@@ -271,7 +271,7 @@ export default function BillingStudio({organizationId,documents,clients,properti
     if(error||!data)throw new Error(error?.message||'Draft changed. Reload before sending.');
     await onUpdated(current.id,patch);
    }
-   const result=await sendBillingRequest(session.access_token,current.id,address,photoIds);
+   const result=await sendBillingRequest(session.access_token,current.id,address,photoIds,current.kind==='estimate');
    const label=current.kind==='invoice'?'Invoice':'Estimate';
    await onUpdated(current.id,{}).catch(()=>{});
    setMessage(result.documentStatusSaved===false?`${label} emailed to ${result.recipient}. The email sent, but HQ could not update its status.`:`${label} emailed to ${result.recipient}.`);

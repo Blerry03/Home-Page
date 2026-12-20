@@ -19,3 +19,21 @@ test('MIME rejects unsupported files and attachment limit',()=>{
  assert.throws(()=>makeBillingMime({...input,attachments:[{filename:'a.svg',mimeType:'image/svg+xml',bytes:Buffer.from('demo')}]}),/Unsupported/);
  assert.throws(()=>makeBillingMime({...input,attachments:[{filename:'big.pdf',mimeType:'application/pdf',bytes:Buffer.alloc(21*1024*1024)}]}),/too large/);
 });
+
+test('plain estimate delivery requires explicit preview mode and excludes saved contract text',async()=>{
+ const {canEmailEstimatePdf,estimatePdfDeliveryMode,estimatePdfDocument,estimatePdfNotice}=await import('../lib/estimate-pdf-delivery.ts');
+ assert.equal(canEmailEstimatePdf(true,estimatePdfDeliveryMode),true);
+ for(const mode of [undefined,'signed','invoice'])assert.equal(canEmailEstimatePdf(true,mode),false);
+ assert.equal(canEmailEstimatePdf(false,estimatePdfDeliveryMode),false);
+ const original={contract_terms:'Unapproved draft agreement',amount:100};
+ const pdf=estimatePdfDocument(original);
+ assert.equal(pdf.contract_terms,estimatePdfNotice);
+ assert.equal(pdf.amount,100);
+ assert.equal(original.contract_terms,'Unapproved draft agreement');
+ const {renderBillingEmail}=await import('../lib/billing-email-template.ts');
+ const email=renderBillingEmail({kind:'estimate',number:'TEST',title:'Synthetic estimate',customer:'Example',total:100,estimateNotice:estimatePdfNotice});
+ for(const body of [email.text,email.html]){
+  assert.ok(body.includes('does not request a signature or payment'));
+  assert.doesNotMatch(body,/href="https:\/\//);
+ }
+});
