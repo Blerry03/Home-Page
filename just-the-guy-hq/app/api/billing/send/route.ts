@@ -7,7 +7,7 @@ import {billingLineTotals} from '../../../../lib/billing-money';
 import {validBillingEmail} from '../../../../lib/billing-delivery';
 import {loadBillingDocument,makeBillingPdf} from '../../../../lib/billing-pdf-server';
 import {makeBillingMime,type BillingAttachment} from '../../../../lib/billing-mime';
-import {businessGmailAccess,GmailConnectionError,gmailSettings} from '../../../../lib/business-gmail-server';
+import {businessGmailAccess,GmailConnectionError,gmailPreviewEnabled,gmailSettings} from '../../../../lib/business-gmail-server';
 import {canEmailEstimatePdf,estimatePdfDocument,estimatePdfNotice} from '../../../../lib/estimate-pdf-delivery';
 import {loadPropertyPhotoAttachments} from '../../../../lib/property-photos-server';
 
@@ -17,7 +17,7 @@ const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const failure=(error:string,status:number)=>NextResponse.json({error},{status});
 export async function POST(req:NextRequest){
  try{
-  const dedicatedGmail=process.env.VERCEL_ENV==='preview'&&process.env.HQ_BUSINESS_GMAIL_ENABLED==='true';
+  const dedicatedGmail=gmailPreviewEnabled();
   if(dedicatedGmail?!gmailSettings():!googleReady)return failure('Business email is not configured on this deployment. The draft is still saved; use Preview / Print PDF to send it separately.',503);
   const {db,user,orgId}=await authenticate(req);
   const input=await req.json().catch(()=>null);

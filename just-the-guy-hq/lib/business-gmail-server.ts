@@ -3,13 +3,27 @@ import { decrypt } from './google-server';
 import { acceptsGmailScope, expectedSender, gmailBase, gmailCallbackPath } from './business-gmail-oauth';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export const gmailPreviewOrigin='https://home-page-git-hq-reliability-dec17-just-the-guy.vercel.app';
+const testDatabase='https://nzhdqcencihzzkkdsbhf.supabase.co';
+export function gmailPreviewEnabled(){
+ return (process.env.VERCEL_ENV==='preview'||process.env.VERCEL_TARGET_ENV==='preview')&&process.env.HQ_BUSINESS_GMAIL_ENABLED?.trim()==='true';
+}
+export function gmailSetupChecks(){
+ const base=gmailBase(process.env.HQ_GMAIL_BASE_URL?.trim());
+ return {
+  preview:process.env.VERCEL_ENV==='preview'||process.env.VERCEL_TARGET_ENV==='preview',
+  enabled:process.env.HQ_BUSINESS_GMAIL_ENABLED?.trim()==='true',
+  approvedReturnUrl:base===gmailPreviewOrigin,
+  approvedTestDatabase:process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/,'')===testDatabase,
+  clientId:Boolean(process.env.HQ_GMAIL_CLIENT_ID?.trim()),
+  clientSecret:Boolean(process.env.HQ_GMAIL_CLIENT_SECRET?.trim()),
+  encryptionKey:Boolean(process.env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim()),
+  databaseKey:Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+ };
+}
 export function gmailSettings(){
- if(process.env.VERCEL_ENV!=='preview'||process.env.HQ_BUSINESS_GMAIL_ENABLED!=='true')return null;
- const base=gmailBase(process.env.HQ_GMAIL_BASE_URL);
- const {HQ_GMAIL_CLIENT_ID:id,HQ_GMAIL_CLIENT_SECRET:secret,GOOGLE_TOKEN_ENCRYPTION_KEY:key,NEXT_PUBLIC_SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:db}=process.env;
- // This pilot must never connect to the production project or an arbitrary preview.
- if(base!=='https://home-page-git-hq-reliability-dec17-just-the-guy.vercel.app'||url?.replace(/\/$/,'')!=='https://nzhdqcencihzzkkdsbhf.supabase.co')return null;
- return id&&secret&&key&&db?{base,id,secret}:null;
+ if(!Object.values(gmailSetupChecks()).every(Boolean))return null;
+ return {base:gmailPreviewOrigin,id:process.env.HQ_GMAIL_CLIENT_ID!.trim(),secret:process.env.HQ_GMAIL_CLIENT_SECRET!.trim()};
 }
 export class GmailConnectionError extends Error {}
 async function tokenRequest(params:URLSearchParams){

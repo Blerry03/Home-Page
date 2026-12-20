@@ -1,12 +1,12 @@
 import { NextRequest,NextResponse } from 'next/server';
 import { authenticate,encrypt } from '../../../lib/google-server';
-import { gmailSettings } from '../../../lib/business-gmail-server';
+import { gmailPreviewOrigin,gmailSettings,gmailSetupChecks } from '../../../lib/business-gmail-server';
 import { freshFlow,gmailCallbackPath,gmailConsentUrl,gmailCookie,gmailFlowSeconds } from '../../../lib/business-gmail-oauth';
 export const runtime='nodejs';
 const json=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(req:NextRequest){
  const settings=gmailSettings();
- if(!settings||req.nextUrl.origin!==settings.base)return json({configured:false,connected:false});
+ if(!settings||req.nextUrl.origin!==settings.base)return json({configured:false,connected:false,...(req.nextUrl.origin===gmailPreviewOrigin?{checks:gmailSetupChecks()}: {})});
  try{
   const {db,orgId}=await authenticate(req);
   const {data,error}=await db.from('hq_business_gmail_connections').select('organization_id').eq('organization_id',orgId).maybeSingle();
