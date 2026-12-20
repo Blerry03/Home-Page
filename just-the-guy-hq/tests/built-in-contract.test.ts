@@ -10,7 +10,13 @@ test('built in contract binds the estimate and remains an attorney-review previe
  const text=defaultContract(example);
  assert.match(text,/DEMONSTRATION ONLY/);assert.match(text,/NOT FOR CUSTOMER USE/);
  assert.ok(text.includes(example.number)&&text.includes(example.billTo)&&text.includes(example.address)&&text.includes('$2,100.00'));
- assert.match(text,/written change order/);assert.match(text,/statutory cancellation/);assert.match(text,/no double recovery/);
+ assert.match(text,/written change order/);assert.match(text,/statutory cancellation/);assert.match(text,/avoid double recovery/);
+ assert.match(text,/both parties must sign a written change order/);
+ assert.match(text,/separate, optional written permission/);
+ assert.match(text,/Optional attachment: Special-order material acknowledgment/);
+ assert.match(text,/Required transaction notices/);
+ assert.match(text,/Michigan license type, license holder, and number/);
+ assert.doesNotMatch(text,/\{\{(?:CUSTOMER|ADDRESS|ESTIMATE|PRICE)\}\}/);
 });
 test('same demo packet is idempotent; a revised estimate preserves the earlier packet',()=>{
  const storage=memory();
@@ -37,4 +43,15 @@ test('invoices and mismatched estimate identity are rejected',()=>{
  assert.throws(()=>prepareDemoSigningPacket(storage,identity,exampleCustomerDocument('invoice'),noSpecialOrder));
  assert.throws(()=>prepareDemoSigningPacket(storage,{...identity,number:'other'},example,noSpecialOrder));
  assert.equal(storage.getItem(demoSigningPacketsKey),null);
+});
+
+test('a historical agreement is not silently rewritten on the first new-template preview',()=>{
+ const storage=memory();
+ const old={id:'earlier',estimateId:identity.id,number:identity.number,title:identity.title,scopeSnapshot:example,contractText:'Earlier demonstration agreement',version:1,createdAt:'2026-12-18T00:00:00Z',contractRevision:'JTG-SERVICE-PREVIEW-1'};
+ storage.setItem(demoSigningPacketsKey,JSON.stringify([old]));
+ prepareDemoSigningPacket(storage,identity,example,noSpecialOrder);
+ const [original,newPacket]=JSON.parse(storage.getItem(demoSigningPacketsKey)!);
+ assert.deepEqual(original,old);
+ assert.equal(newPacket.contractRevision,BUILT_IN_CONTRACT_REVISION);
+ assert.equal(newPacket.version,2);
 });
