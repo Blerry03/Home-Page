@@ -10,7 +10,7 @@ test('built in contract binds the estimate and remains an attorney-review previe
  const text=defaultContract(example);
  assert.match(text,/DEMONSTRATION ONLY/);assert.match(text,/NOT FOR CUSTOMER USE/);
  assert.ok(text.includes(example.number)&&text.includes(example.billTo)&&text.includes(example.address)&&text.includes('$2,100.00'));
- assert.match(text,/written change order/);assert.match(text,/statutory cancellation/);assert.match(text,/avoid double recovery/);
+ assert.match(text,/written change order/);assert.match(text,/statutory right to cancel/);assert.match(text,/avoid double recovery/);
  assert.match(text,/both parties must sign a written change order/);
  assert.match(text,/separate, optional written permission/);
  assert.match(text,/Optional attachment: Special-order material acknowledgment/);
