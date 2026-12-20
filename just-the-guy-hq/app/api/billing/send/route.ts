@@ -7,6 +7,7 @@ import {billingLineTotals} from '../../../../lib/billing-money';
 import {validBillingEmail} from '../../../../lib/billing-delivery';
 import {loadBillingDocument,makeBillingPdf} from '../../../../lib/billing-pdf-server';
 import {makeBillingMime,type BillingAttachment} from '../../../../lib/billing-mime';
+import {businessGmailAccess,GmailConnectionError,gmailSettings} from '../../../../lib/business-gmail-server';
 import {loadPropertyPhotoAttachments} from '../../../../lib/property-photos-server';
 
 export const runtime='nodejs';
@@ -15,7 +16,8 @@ const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const failure=(error:string,status:number)=>NextResponse.json({error},{status});
 export async function POST(req:NextRequest){
  try{
-  if(!googleReady)return failure('Business email is not configured on this deployment. The draft is still saved; use Preview / Print PDF to send it separately.',503);
+  const dedicatedGmail=process.env.VERCEL_ENV==='preview'&&process.env.HQ_BUSINESS_GMAIL_ENABLED==='true';
+  if(dedicatedGmail?!gmailSettings():!googleReady)return failure('Business email is not configured on this deployment. The draft is still saved; use Preview / Print PDF to send it separately.',503);
   const {db,user,orgId}=await authenticate(req);
   const input=await req.json().catch(()=>null);
   if(typeof input?.documentId!=='string'||!uuid.test(input.documentId))return failure('Choose a valid estimate or invoice.',400);
@@ -32,14 +34,21 @@ export async function POST(req:NextRequest){
   if(input.expectedRecipient!==recipient)return failure('The saved recipient changed. Open the document, verify the address and try again.',409);
   if(!doc.issue_date||!items.length)return failure('Add an issue date and at least one line item before sending.',422);
   if(photoIds.length&&(doc.kind!=='invoice'||!doc.property_id||!property))return failure('Photos can only be attached to invoices with a saved property.',400);
+  let accessToken:string;
+  if(dedicatedGmail){
+   try{accessToken=await businessGmailAccess(db,orgId);}
+   catch(e){return failure(e instanceof GmailConnectionError?e.message:'Business Gmail is unavailable. Reconnect it from HQ.',409);}
+  }else{
   const {data:connection,error:connectionError}=await db.from('google_calendar_connections').select('refresh_token_ciphertext').eq('user_id',user.id).eq('organization_id',orgId).maybeSingle();
   if(connectionError||!connection?.refresh_token_ciphertext)return failure('Connect the business Google account in HQ before sending.',409);
   let access;
   try{access=await tokenRequest(new URLSearchParams({grant_type:'refresh_token',refresh_token:decrypt(connection.refresh_token_ciphertext)}));}
-  catch{return failure('Business Google access expired or is unavailable. Reconnect Google in HQ and approve Gmail sending.',409);}
+  catch{return failure('Business Google access expired or is unavailable. Reconnect business Gmail in HQ and approve sending.',409);}
   const profile=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+access.access_token},cache:'no-store'});
   const identity=await profile.json().catch(()=>({}));
   if(!profile.ok||typeof identity.email!=='string'||identity.email.toLowerCase()!==businessEmail||identity.email_verified!==true)return failure('Reconnect Google using the verified Just The Guy business Gmail account.',409);
+   accessToken=access.access_token;
+  }
 
   // Render in this server invocation. A protected Vercel preview rejects self-fetches.
   const pdf=await makeBillingPdf(data);
@@ -64,11 +73,11 @@ export async function POST(req:NextRequest){
   const {subject,text,html}=renderBillingEmail({kind:doc.kind,number:doc.number,title:doc.title,customer:client?.name||'',total,paid,deadline:date,address,photoCount:photos.length,viewUrl,hasLogo:Boolean(logo)});
   const raw=makeBillingMime({sender:businessEmail,recipient,subject,text,html,inlineLogo:logo,attachments:[{filename:pdf.filename,mimeType:'application/pdf',bytes:pdf.bytes},...photos]});
   let sent:Response;
-  try{sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+access.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw}),cache:'no-store'});}
+  try{sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({raw}),cache:'no-store'});}
   catch{return failure('Gmail did not confirm delivery. Check Sent mail before trying again.',502);}
   const sentData=await sent.json().catch(()=>({}));
   if(!sent.ok){
-   if(sent.status===401||sent.status===403)return failure('Gmail sending access is not active. Reconnect Google in HQ and approve Gmail sending.',409);
+   if(sent.status===401||sent.status===403)return failure('Gmail sending access is not active. Reconnect business Gmail in HQ and approve sending.',409);
    return failure(`Gmail did not confirm delivery (${sent.status}). Check Sent mail before trying again.`,502);
   }
   if(typeof sentData.id!=='string')return failure('Gmail did not return a message ID. Check Sent mail before trying again.',502);
