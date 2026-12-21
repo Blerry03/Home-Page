@@ -2,9 +2,10 @@ import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { createCipheriv, createDecipheriv, createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
+import {HqAuthFailure,hqAuthFailure} from './hq-auth-failure';
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 const googleId = process.env.GOOGLE_CLIENT_ID;
 const googleSecret = process.env.GOOGLE_CLIENT_SECRET;
 const baseUrl = process.env.APP_BASE_URL;
@@ -12,17 +13,18 @@ const encryptionSecret = process.env.GOOGLE_TOKEN_ENCRYPTION_KEY;
 export const googleReady = Boolean(url && serviceKey && googleId && googleSecret && baseUrl && encryptionSecret);
 
 export function admin(){
- if (!url || !serviceKey) throw new Error('Supabase server credentials are missing');
+ if (!url || !serviceKey) throw new HqAuthFailure('HQ server database credentials aren’t configured for this deployment.',503);
  return createClient(url, serviceKey, { auth:{ persistSession:false, autoRefreshToken:false } });
 }
 export async function authenticate(req:NextRequest){
  const bearer=req.headers.get('authorization');
- if(!bearer?.startsWith('Bearer '))throw new Error('Sign in to HQ to send this document');
+ if(!bearer?.startsWith('Bearer ')||!bearer.slice(7).trim())throw new HqAuthFailure('Sign in to HQ to continue.',401);
  const db=admin();
  const {data:{user},error}=await db.auth.getUser(bearer.slice(7));
- if(error||!user)throw new Error('Your HQ session expired. Please sign in again.');
+ if(error||!user)throw hqAuthFailure(error);
  const {data:org,error:orgError}=await db.from('organizations').select('id').eq('owner_id',user.id).single();
- if(orgError||!org)throw new Error('No Just The Guy organization found');
+ if(orgError&&orgError.code!=='PGRST116')throw new HqAuthFailure('HQ couldn’t verify workspace access right now.',503);
+ if(!org)throw new HqAuthFailure('This HQ login does not own the Just The Guy workspace.',403);
  return {db,user,orgId:org.id as string};
 }
 function key(){if(!encryptionSecret)throw new Error('Google token encryption key missing');return createHash('sha256').update(encryptionSecret).digest();}

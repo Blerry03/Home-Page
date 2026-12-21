@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from 'next/server';
+import {HqAuthFailure} from '../../../../lib/hq-auth-failure';
 import {authenticate,createDocumentShareToken,decrypt,googleReady,tokenRequest} from '../../../../lib/google-server';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -91,6 +92,7 @@ export async function POST(req:NextRequest){
   }
   return NextResponse.json({sent:true,recipient,documentStatusSaved:statusSaved,messageId:sentData.id});
  }catch(error){
+  if(error instanceof HqAuthFailure)return failure(error.message,error.status);
   return failure(error instanceof Error?error.message:'Unable to prepare this document. Check Sent mail before retrying.',400);
  }
 }

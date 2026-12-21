@@ -1,4 +1,5 @@
 import { NextRequest,NextResponse } from 'next/server';
+import { HqAuthFailure } from '../../../lib/hq-auth-failure';
 import { authenticate,encrypt } from '../../../lib/google-server';
 import { gmailPreviewOrigin,gmailSettings,gmailSetupChecks } from '../../../lib/business-gmail-server';
 import { freshFlow,gmailCallbackPath,gmailConsentUrl,gmailCookie,gmailFlowSeconds } from '../../../lib/business-gmail-oauth';
@@ -11,7 +12,7 @@ export async function GET(req:NextRequest){
   const {db,orgId}=await authenticate(req);
   const {data,error}=await db.from('hq_business_gmail_connections').select('organization_id').eq('organization_id',orgId).maybeSingle();
   return error?json({configured:true,connected:false,error:'Business Gmail storage is unavailable.'},503):json({configured:true,connected:Boolean(data)});
- }catch{return json({error:'Sign in to HQ again.'},401);}
+ }catch(e){return e instanceof HqAuthFailure?json({error:e.message},e.status):json({error:'HQ email setup is temporarily unavailable.'},503);}
 }
 export async function POST(req:NextRequest){
  const settings=gmailSettings();
@@ -25,5 +26,5 @@ export async function POST(req:NextRequest){
   const response=json({url:gmailConsentUrl(settings.id,settings.base,flow)});
   response.cookies.set(gmailCookie,encrypt(JSON.stringify(flow)),{path:gmailCallbackPath,httpOnly:true,secure:true,sameSite:'lax',maxAge:gmailFlowSeconds});
   return response;
- }catch{return json({error:'Sign in to HQ again before connecting Gmail.'},401);}
+ }catch(e){return e instanceof HqAuthFailure?json({error:e.message},e.status):json({error:'HQ email setup is temporarily unavailable.'},503);}
 }
