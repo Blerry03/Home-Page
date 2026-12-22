@@ -1,0 +1,19 @@
+.wrapper{min-height:100vh;background:#eef3f8;padding:20px 10px;color:#18273a}
+.shell{max-width:710px;margin:0 auto;background:#fff;border:1px solid #cddbea;border-radius:18px;overflow:hidden}
+.shell header{padding:28px;background:#12305b;color:white}
+.shell header strong{font-size:13px;letter-spacing:.07em}
+.shell h1{font-size:clamp(24px,5vw,36px);margin:8px 0}
+.banner,.error,.progress,.content{margin:16px clamp(14px,4vw,28px)}
+.banner,.error{padding:12px;border-radius:8px;background:#edf4fc}
+.error{background:#fff2ec;color:#852c1c}
+.progress{padding-left:22px}
+.content{padding-bottom:16px;overflow-wrap:anywhere}
+.copy{white-space:pre-wrap}
+.content form,.content form label{display:grid;gap:8px}
+.content form{margin-top:20px;gap:14px}
+.content input:not([type=checkbox]){padding:10px;border-radius:8px;border:1px solid #8194a9;font:inherit}
+.content form .check{display:flex;align-items:flex-start;gap:10px}
+.check input{margin-top:4px;min-width:18px;min-height:18px}
+.content button{min-height:48px;border:0;border-radius:8px;background:#195985;color:white;padding:8px 15px;font:inherit;font-weight:700;width:100%}
+.content button:disabled{opacity:.55}
+@media print{.wrapper{padding:0;background:white}.shell{border:0}.content button{display:none}}
